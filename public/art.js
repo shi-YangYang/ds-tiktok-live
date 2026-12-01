@@ -145,10 +145,11 @@ export function reefSheet(pass){
 function storedCursor(){
   try{return JSON.parse(localStorage.getItem(cursorKey))||{};}catch{return {};}
 }
+const editorCursor=d=>({sheet:d.sheet,name:d.files[d.file].name,row:d.row,col:d.col,eof:d.eof});
 function storeCursor(d){
   if(!d.files.length)return;
   try{
-    const current={sheet:d.sheet,name:d.files[d.file].name,row:d.row,col:d.col,eof:d.eof},old=storedCursor();
+    const current=editorCursor(d),old=storedCursor();
     const oldSheet=Number(old.sheet)||0;
     const file=d.files.findIndex(f=>f.name===old.name);
     if(oldSheet>d.sheet||(oldSheet===d.sheet&&(file>d.file||(file===d.file&&(old.row>d.row||(old.row===d.row&&(old.col>d.col||old.eof)))))))return;
@@ -244,7 +245,7 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
     d.count++;
   }
   pick();
-  return (now,scene)=>{
+  return (now,scene,cueMode)=>{
     const dt=previous===null?0:Math.min(.09,Math.max(0,now-previous));previous=now;
     const shift=scene.shift, closing=Number.isFinite(shift?.remainingSeconds)&&shift.remainingSeconds<=3;
     d.gameOpen=shift?.mode==='break';
@@ -252,7 +253,7 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
     // after a reply we continue the same shift without minting a new break.
     const routine=d.gameOpen?(closing?(shift.breakCount%2?'think':'doze'):'break')
       :d.eof||!key?'review':closing?'scan':'type';
-    const mode=scene.speaking?'reply':scene.working||shift?.paused?'read':routine;
+    const mode=cueMode||(scene.speaking?'reply':scene.working||shift?.paused?'read':routine);
     d.actAge=mode===d.mode?(d.actAge||0)+dt:0;
     if(mode==='break')d.gameTime+=dt;
     if(mode!==d.mode){
@@ -320,16 +321,38 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
     return d;
   };
 }
+function giftProgress(scene){
+  const g=scene.giftAct;
+  if(!scene.speaking||!g||!['heart','flower','patrol'].includes(g.action))return -1;
+  const p=(Date.now()-g.startedAt)/(g.endsAt-g.startedAt);
+  return g.endsAt>g.startedAt&&p>=0&&p<1?p:-1;
+}
+const giftMode={alert:'think',cover:'type',peek:'scan'};
+const giftLabel={heart:'爱心收到',flower:'闭眼闻花',alert:'老板巡岗',cover:'假装工作',peek:'再瞄一眼',resume:'掩护成功'};
 function openDesk(){
   const saved=storedCursor();
   const start=Number.isSafeInteger(saved.sheet)&&saved.sheet>0?saved:{sheet:1,name:'tidepool.js',row:7,col:0};
   const clock=deskClock([],start,storeCursor,reefSheet);
-  let last=null;addEventListener('pagehide',()=>{if(last)storeCursor(last);},{once:true});
-  return (now,scene)=>(last=clock(now,scene));
+  let last=null,decoy=null;addEventListener('pagehide',()=>{if(last)storeCursor(last);},{once:true});
+  return (now,scene)=>{
+    const p=giftProgress(scene),g=scene.giftAct,action=p>=0?g.action:'';
+    const beat=action==='patrol'?(p<.17?'alert':p<.72?'cover':p<.88?'peek':'resume'):action;
+    let rig;
+    if(beat==='cover'||beat==='peek'){
+      // The decoy types into a disposable copy. Neither the real editor
+      // cursor nor the paused pearl game advances behind the boss's back.
+      if(!decoy||decoy.start!==g.startedAt)decoy={start:g.startedAt,clock:deskClock([],last?editorCursor(last):start,()=>{},reefSheet)};
+      rig=decoy.clock(now,scene,giftMode[beat]);rig.gameOpen=false;
+    }else{
+      decoy=null;last=rig=clock(now,scene,giftMode[beat]);
+    }
+    rig.giftBeat=beat;rig.giftAction=action;rig.giftProgress=p;rig.voicing=scene.speaking;rig.giftUser=action?g.user:'';
+    return rig;
+  };
 }
 // A pocket-size reef game. The pearl's position and the swimmer's path use
 // the same play clock, so a chat interruption freezes the whole little world.
-function pearlDive(c,t,paused){
+function pearlDive(c,t,paused,beat){
   c.save();c.translate(7,7);c.beginPath();c.rect(0,0,185,122);c.clip();
   c.fillStyle=grad(c,0,0,0,122,[[0,'#12596b'],[.38,'#1a8791'],[.70,'#215f71'],[1,'#183246']]);c.fillRect(0,0,185,122);
   const block=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),w,h);};
@@ -372,13 +395,18 @@ function pearlDive(c,t,paused){
   }
   block(0,112,185,10,'#183d49');block(0,0,185,16,'#153c4a');
   txt(c,'珍珠潜航',8,12,9.2,'#e1f6d9',740);block(163,6,3,5,'#64bbae');block(168,4,3,7,'#91d8b8');block(173,2,3,9,'#b9eead');
-  if(paused){rounded(c,67,43,52,19,4,'#153747eb');txt(c,'已暂停',93,56,9,'#ffeccc',680,cn,'center');}
+  if(beat==='alert'){
+    rounded(c,51,40,83,22,4,'#493d3a');txt(c,'！老板来了',92.5,55,12,'#ffe6a5',720,cn,'center');
+  }else if(paused){rounded(c,67,43,52,19,4,'#153747eb');txt(c,'已暂停',93,56,9,'#ffeccc',680,cn,'center');}
   c.restore();
 }
 function terminal(c,d,t){
   c.save();c.translate(12,461);c.transform(.98,.045,0,1,0,0);
-  if(d.gameOpen){pearlDive(c,d.gameTime,d.mode!=='break');c.restore();return;}
+  if(d.gameOpen){pearlDive(c,d.gameTime,d.mode!=='break',d.giftBeat);c.restore();return;}
   const doc=d.files[d.file];rounded(c,30,8,150,10,1,'#29334a');txt(c,doc?.name||'workbench',37,16,7.2,'#d7e4f8',600,mono);
+  if(d.giftAction==='patrol'){
+    c.font='680 8px '+cn;txt(c,fit(c,'望风：'+d.giftUser,87)[0],187,16,8,'#ffe6a5',680,cn,'right');
+  }
   c.save();c.beginPath();c.rect(7,20,185,99);c.clip();const lh=10.6,yr=29,first=Math.max(0,d.row-8);
   const checked=d.mode==='scan'?Math.min(d.row,Math.max(first,d.row-3)+Math.floor(d.actAge/.7)):null;
   if(doc)for(let n=first>0&&d.scroll>0?first-1:first;n<=d.row;n++){
@@ -435,7 +463,60 @@ const clockFace=seconds=>{
   return s>=3600?Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60):pad(Math.floor(s/60))+':'+pad(s%60);
 };
 const actLabel={type:'专心敲代码',scan:'检查代码',think:'歪头想想',doze:'打个小盹',break:'偷偷摸鱼中',read:'正在读弹幕',reply:'正在回弹幕',review:'查看代码'};
-function header(c,s,w,radius,mode){
+export const giftActionLabels=Object.freeze({heart:'歪头冒爱心',flower:'闭眼闻花',patrol:'切屏装忙'});
+
+// A small sign resting over the desk’s front lip, anchored in scene coordinates.
+function makeGiftBoard(c){
+  const w=220,ink='#edf6de',gold='#ffda98',mint='#a2dfc8';
+  let last,pages=[],firstAt=0,height=0;
+  return (rules,t)=>{
+    if(!rules?.length){last=null;return;}
+    if(last!==rules){
+      last=rules;firstAt=t;pages=[];let rows=[];
+      const flush=()=>{if(rows.length){pages.push({rows});rows=[];}};
+      c.font='650 16px '+cn;
+      for(const rule of rules){
+        if(c.measureText(rule.gift).width<=77){
+          rows.push(rule);if(rows.length===3)flush();
+        }else{
+          flush();pages.push({solo:rule,lines:fit(c,rule.gift,w-34,Infinity)});
+        }
+      }
+      flush();
+      height=Math.max(...pages.map(p=>p.solo?63+18*p.lines.length:39+24*p.rows.length));
+    }
+    const index=Math.floor((t-firstAt)/8)%pages.length,page=pages[index];
+    c.save();c.translate((W-w)/2,673);
+    // The short returns of the clips sit on the tabletop; the face stays
+    // readable against the wood, below the cup, keyboard, and moving hands.
+    for(const x of [18,w-21]){
+      shape(c,'M'+x+' 3 l3 -8 h5 l-3 8 Z','#896f52','#6a5745',.8);
+      line(c,x+3,-4,x+7,-4,'#e8d3ac',1);
+    }
+    c.save();c.shadowColor='rgba(10,23,37,.38)';c.shadowBlur=4;c.shadowOffsetY=2;
+    rounded(c,0,0,w,height,5,'#c99865');c.restore();
+    rounded(c,1,1,w-2,height-2,4,null,'#f5d8aa',1.3);
+    rounded(c,4,4,w-8,height-8,2,grad(c,0,0,w,height,[[0,'#1a4c4e'],[1,'#14383e']]));
+    // Chalk title, a sketched parcel, and one piece of chalk on the sill.
+    rounded(c,14,14,13,10,1,null,mint,1.5);line(c,13,17,28,17,mint,1.4);
+    line(c,20.5,13,20.5,24,mint,1.4);
+    shape(c,'M20.5 14 Q12 14 15.5 10.5 Q18 8 20.5 14 Q23 8 26 10.5 Q29 14 20.5 14',null,mint,1.3);
+    txt(c,'礼物小黑板',35,25,17,ink,720);
+    if(pages.length>1)txt(c,(index+1)+' / '+pages.length,w-13,23,12,mint,600,mono,'right');
+    line(c,13,33,w-13,33,'#68938a',1);
+    if(page.solo){
+      page.lines.forEach((s,i)=>txt(c,s,15,52+i*18,16,gold,650));
+      txt(c,'→ '+giftActionLabels[page.solo.action],15,52+page.lines.length*18,16,ink,650);
+    }else page.rows.forEach(({gift,action},i)=>{
+      const y=54+i*24;
+      txt(c,gift,15,y,16,gold,650);txt(c,'→',98,y,15,mint,650);
+      txt(c,giftActionLabels[action],121,y,16,ink,650);
+    });
+    rounded(c,w-34,height-5,17,3,1.3,'#f4e5cc');c.restore();
+  };
+}
+
+function header(c,s,w,radius,rig){
   const x=0,y=0,shift=s.shift;
   const off=shift?.mode==='break',accent=off?'#ffc182':'#90ead1',panel='#123349';
   const [signalText,signal]=roomBadge[s.phase]||['等待接入','#ddbf80'];
@@ -452,7 +533,7 @@ function header(c,s,w,radius,mode){
   rounded(c,x+133,5,mw,19,9.5,'rgba(6,30,47,.82)');
   dot(c,x+142,14.3,2.4,signal);txt(c,meta,x+149,18.5,12,'#e1eee8',600);
 
-  const status=shift||s.speaking||s.working?actLabel[mode]:'正在入座';
+  const status=giftLabel[rig.giftBeat]||(shift||s.speaking||s.working?actLabel[rig.mode]:'正在入座');
   rounded(c,x+10,41,130,29,8,accent);
   // A small keyboard or gamepad makes the switch readable without relying on colour.
   const ix=x+21,iy=56,ink='#193c42';
@@ -579,6 +660,32 @@ async function classicAvatar(){
 function atMonitor(c,classic,draw){
   c.save();if(!classic){c.translate(2,635*(1-.88));c.scale(.88,.88);}draw(c);c.restore();
 }
+// Gift props stay beside the performer; neither captions nor viewer rows move.
+function giftProp(c,rig,classic){
+  const p=rig.giftProgress,kind=rig.giftAction;
+  if(kind!=='heart'&&kind!=='flower')return;
+  c.save();c.translate(classic?321:350,classic?504:543);
+  c.globalAlpha=ease(p/.09)*(1-ease((p-.84)/.16));
+  if(kind==='heart'){
+    const heart='M0 10 C-3 7 -14 0 -12 -7 C-11 -14 -4 -14 0 -8 C5 -15 13 -12 13 -6 C14 0 5 7 0 10Z';
+    for(const [i,x,y,s] of [[0,74,-26,1],[1,101,-39,.62],[2,68,-64,.48]]){
+      const u=(p*1.7+i*.26)%1;
+      c.save();c.globalAlpha*=Math.sin(Math.PI*u);c.translate(x+5*Math.sin(Math.PI*u),y-32*u);
+      c.rotate(.18*(i-1));c.scale(s,s);shape(c,heart,'#ff9aa9','#9c4264',1.6);
+      line(c,-8,-6,-6,-8,'#fff0da',2.1);c.restore();
+    }
+  }else{
+    const bloom=ease(p/.32),sway=Math.sin(p*Math.PI*3);
+    c.translate(-57+15*bloom,-1+26*(1-bloom));c.rotate((-.12+.05*sway));
+    shape(c,'M0 1 Q-7 19 -17 43',null,'#336853',3);
+    shape(c,'M-10 29 Q-25 29 -24 17 Q-12 18 -10 29Z','#68af82','#386e5a',1.2);
+    c.scale(.25+.75*bloom,.32+.68*bloom);
+    for(let i=0;i<5;i++){c.rotate(2*Math.PI/5);
+      shape(c,'M0 3 C-4 -1 -16 -5 -11 -13 C-7 -18 -1 -14 0 -12 C5 -18 14 -13 12 -7 C11 -1 4 2 0 3Z',i%2?'#ef8a9b':'#ffb4b3','#ad606e',1);}
+    dot(c,0,0,4.5,'#ffdb89');dot(c,-1.4,-1.2,1.4,'#fff5bb');
+  }
+  c.restore();
+}
 export function createArt(canvas){
   const args=new URLSearchParams(location.search),userHat=args.get('hat')==='1',classic=args.get('skin')==='classic'||userHat;
   const c=canvas.getContext('2d',{alpha:false});
@@ -586,7 +693,7 @@ export function createArt(canvas){
   const b=back.getContext('2d',{alpha:false}),f=front.getContext('2d');
   let avatar,issue='',loaded=false,illustration=null;
   let viewW=W,viewH=H,dx=0,dy=0,kx=2,ky=2,cardInset=10;
-  const advance=openDesk();
+  const advance=openDesk(),drawGiftBoard=makeGiftBoard(c);
   function paintSet(){
     b.setTransform(kx,0,0,ky,0,0);b.fillStyle='#253e70';b.fillRect(0,0,viewW,viewH);
     if(illustration){
@@ -631,11 +738,13 @@ export function createArt(canvas){
     c.setTransform(1,0,0,1,0,0);c.drawImage(front,0,0);
     c.setTransform(kx,0,0,ky,dx*kx,dy*ky);atMonitor(c,classic,ctx=>terminal(ctx,rig,t));
     if(classic){keyboard(c,rig);if(loaded)avatar.hands(c,rig);}else if(loaded)avatar.foreground(c);
-    canvas.dataset.beat=rig.beat;canvas.dataset.desk=rig.mode;canvas.dataset.typed=String(rig.count);canvas.dataset.pressed=String(rig.next)+':'+rig.press.toFixed(2);
+    if(loaded)giftProp(c,rig,classic);
+    drawGiftBoard(s.giftGuide,t);
+    canvas.dataset.beat=rig.beat;canvas.dataset.desk=rig.mode;canvas.dataset.giftAction=rig.giftAction;canvas.dataset.giftBeat=rig.giftBeat;canvas.dataset.typed=String(rig.count);canvas.dataset.pressed=String(rig.next)+':'+rig.press.toFixed(2);
     canvas.dataset.source=rig.files[rig.file]?.name||'';canvas.dataset.cursor=rig.row+':'+rig.col;
     c.setTransform(kx,0,0,ky,cardInset*kx,cardInset*ky);
     const cardWidth=viewW-2*cardInset;
-    s.review=rig.mode==='review';header(c,s,cardWidth,cardInset,rig.mode);
+    s.review=rig.mode==='review';header(c,s,cardWidth,cardInset,rig);
     conversation(c,s,cardWidth,cardHeight+cardInset);
   };
 }

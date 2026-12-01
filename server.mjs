@@ -7,6 +7,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { makeBrain } from './src/brain.mjs';
 import { makeRoom,roomURL } from './src/room.mjs';
 import { makeShift } from './src/shift.mjs';
+import { makeGiftQueue } from './src/gift-queue.mjs';
+import { makeGiftRules } from './src/gift-rules.mjs';
 import { makeCommentQueue } from './src/comment-queue.mjs';
 import { makeGentleVoice } from './src/voice.mjs';
 const base=fileURLToPath(new URL('./',import.meta.url));
@@ -15,17 +17,25 @@ const port=Number(process.env.FISH_PORT||17871), origin='http://127.0.0.1:'+port
 const brain=makeBrain(process.env.FISH_MODEL||join(runtime,'models/qwen.gguf'));
 const voice=makeGentleVoice(base,runtime,broadcast);
 const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
-const listeners=new Set(), audio=new Map(), queue=makeCommentQueue();
+const listeners=new Set(), audio=new Map(), queue=makeCommentQueue(), gifts=makeGiftQueue();
+const rules=makeGiftRules(join(runtime,'gift-rules.json'));
 let active=null,last=null,working=null,busy=false,problem='',epoch=0;
-const counts={answered:0,failed:0};
+const counts={answered:0,failed:0,giftAnswered:0,giftFailed:0};
 function shiftState(){return shift.update(stages.size>0 && !working && !active);}
 function state(){
-  const waiting=queue.waiting();
-  return {shift:shiftState(),room:room.state,brain:brain.state,voice:voice.state,
+  const waiting=queue.waiting(),desk=shiftState();
+  const slot=working?.kind==='gift'?working:active?.kind==='gift'?active:null;
+  const currentGift=slot?{id:slot.commentId??slot.id,user:slot.user,gift:slot.gift,count:slot.count,
+    line:slot.line,action:slot.action,phase:working||Date.now()<active.startAt?'preparing':'playing'}:null;
+  const guide=rules.list().map(({gift,action})=>({gift,action}));
+  return {shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:brain.state,voice:voice.state,
     counts:{...counts,accepted:queue.accepted,skipped:queue.skipped},pending:waiting.length,waiting,working,turn:active,last,problem};
 }
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
-const room=makeRoom(runtime,broadcast,enqueue);
+const room=makeRoom(runtime,()=>{
+  if(['error','closed'].includes(room.state.phase))gifts.clear();
+  broadcast();
+},enqueue,receiveGift);
 const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()].slice(0,n).join('');
 function enqueue(raw){
   const text=clean(raw.text,140),user=clean(raw.user,32)||'小听众',id=clean(raw.id,120)||randomUUID();
@@ -35,24 +45,33 @@ function enqueue(raw){
   if(busy)broadcast();else void run();
   return {accepted:true,id};
 }
-function reset(){epoch++;queue.clear();active=null;last=null;working=null;problem='';broadcast();}
+function receiveGift(raw){
+  const gift=clean(raw.gift,48),user=clean(raw.user,32)||'观众',id=clean(raw.id,120)||randomUUID(),count=raw.count??1;
+  if(!gift||!Number.isSafeInteger(count)||count<1)throw Error('需要礼物名和有效数量');
+  const receipt=gifts.add({source:raw.source,room:raw.room,id,user,gift,count},rules.match(gift));
+  if(receipt.accepted){if(busy)broadcast();else void run();}
+  return receipt;
+}
+function reset(){epoch++;gifts.clear();queue.clear();active=null;last=null;working=null;problem='';broadcast();}
 async function run(){
   if(busy)return;busy=true;
   try {
-    for(let q;(q=queue.take());){
+    // Re-evaluate priority only BETWEEN complete utterances, never on arrival.
+    for(let q;(q=gifts.take()||queue.take());){
       const gen=epoch;
-      working={id:q.id,user:q.user,text:q.text};problem='';broadcast();
+      const isGift=q.kind==='gift',meta=isGift?{kind:'gift',gift:q.gift,count:q.count,action:q.action,line:q.line}:{kind:'chat'};
+      working={id:q.id,user:q.user,text:q.text,...meta};problem='';broadcast();
       try {
-        const answer=await brain.answer(q.text);
+        const answer=isGift?q.line:await brain.answer(q.text);
         if(gen!==epoch)continue;
         const {buffer,duration,voice:voiceInfo,computeMs}=await voice.speak(answer);
         if(gen!==epoch)continue;
         const key=randomUUID();audio.set(key,buffer);while(audio.size>6)audio.delete(audio.keys().next().value);
-        const turn={id:key,source:q.source,commentId:q.id,user:q.user,question:q.text,answer,audio:'/audio/'+key+'.wav',startAt:Date.now()+650,duration,voice:voiceInfo,computeMs};
+        const turn={...meta,id:key,source:q.source,commentId:q.id,user:q.user,question:q.text,answer,audio:'/audio/'+key+'.wav',startAt:Date.now()+650,duration,voice:voiceInfo,computeMs};
         working=null;active=turn;broadcast();
         while(epoch===gen && Date.now()<turn.startAt+duration+160) await sleep(Math.max(1,Math.min(300,turn.startAt+duration+160-Date.now())));
-        if(gen===epoch){last=turn;active=null;counts.answered++;broadcast();await sleep(320);}
-      }catch(e){if(gen===epoch){problem=String(e.message).split('\n')[0];counts.failed++;console.error('来信处理：'+problem);}}
+        if(gen===epoch){last=turn;active=null;counts[isGift?'giftAnswered':'answered']++;broadcast();await sleep(320);}
+      }catch(e){if(gen===epoch){problem=String(e.message).split('\n')[0];counts[isGift?'giftFailed':'failed']++;console.error('来信处理：'+problem);}}
       finally{if(gen===epoch)working=null;broadcast();}
     }
   }finally{busy=false;broadcast();}
@@ -64,7 +83,7 @@ for(const [url,local] of Object.entries({'/vendor/cubism.js':'.runtime/skin/live
 for(const name of ['work','look','laugh'])staticAssets.set('/work-whale/'+name+'.webm',join(runtime,'work-whale',name+'.webm'));
 const fileType=p=>p.endsWith('.webm')?'video/webm':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.png')?'image/png':p.endsWith('.webp')?'image/webp':'application/octet-stream';
 const files={'/work-whale.js':['work-whale.js','text/javascript'],'/avatar.js':['avatar.js','text/javascript'],'/':['stage.html','text/html'],'/stage':['stage.html','text/html'],'/studio':['studio.html','text/html'],'/stage.js':['stage.js','text/javascript'],'/art.js':['art.js','text/javascript'],'/studio.js':['studio.js','text/javascript'],'/studio.css':['studio.css','text/css']};
-async function body(req){let size=0,parts=[];for await(const c of req){size+=c.length;if(size>8192)throw Error('输入过长');parts.push(c);}return JSON.parse(Buffer.concat(parts).toString()||'{}');}
+async function body(req,limit){let size=0,parts=[];for await(const c of req){size+=c.length;if(size>limit)throw Error('输入过长');parts.push(c);}return JSON.parse(Buffer.concat(parts).toString()||'{}');}
 const server=http.createServer(async(req,res)=>{
   const json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(v));};
   if(!['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host))return json({error:'本机地址无效'},403);
@@ -80,6 +99,7 @@ const server=http.createServer(async(req,res)=>{
         if(stages.delete(res)&&!stages.size){ shiftState();shift.save();broadcast(); }
       });return;
     }
+    if(req.method==='GET' && path==='/api/gift-rules')return json({rules:rules.list()});
     if(req.method==='GET' && path==='/api/state')return json(state());
     if(req.method==='GET' && path.startsWith('/audio/')){
       const b=audio.get(basename(path,'.wav'));
@@ -94,7 +114,15 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==='POST'){
       if((req.headers.origin && req.headers.origin!=='http://'+req.headers.host)||req.headers['sec-fetch-site']==='cross-site'||!/^application\/json\b/.test(req.headers['content-type']||''))return json({error:'只接受本机控制台'},403);
-      const data=await body(req);
+      const data=await body(req,path==='/api/gift-rules'?32768:8192);
+      if(path==='/api/gift-rules'){
+        const saved=rules.replace(data.rules);
+        broadcast();return json({rules:saved});
+      }
+      if(path==='/api/trial-gift'){
+        if(room.state.phase!=='local')return json({error:'接入直播间后停用模拟礼物'},409);
+        return json(receiveGift({...data,source:'trial',room:'local'}),202);
+      }
       if(path==='/api/trial'){
         if(room.state.phase!=='local')return json({error:'接入直播间后将停用试播弹幕'},409);
         return json(enqueue({...data,source:'trial',room:'local'}),202);

@@ -13,7 +13,7 @@
 *, *::before, *::after {box-sizing: border-box}
 body, h1, h2, p {margin: 0}
 body {font-size: 16px; line-height: 1.55}
-button, input, textarea {font: inherit}
+button, input, textarea, select {font: inherit}
 [hidden] {display: none !important}
 .symbols {position: absolute; width: 0; height: 0; overflow: hidden}
 .icon {flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round}
@@ -61,10 +61,10 @@ h1 {font-size: 22px; font-weight: 650; letter-spacing: -.04em}
 .phase[data-tone=wait] {background: #f4ead0; color: #785b1e}
 .phase[data-tone=error] {background: #f5e2d9; color: #914321}
 label {display: block; margin-bottom: 6px; font-size: 14px; font-weight: 650}
-input, textarea {display: block; min-width: 0; width: 100%; color: var(--ink); background: #fffef9; border: 1px solid #aab9ae; border-radius: 7px; padding: 10px 12px; font-size: 15px; line-height: 1.5}
+input, textarea, select {display: block; min-width: 0; width: 100%; color: var(--ink); background: #fffef9; border: 1px solid #aab9ae; border-radius: 7px; padding: 10px 12px; font-size: 15px; line-height: 1.5}
 input::placeholder, textarea::placeholder {color: #687a75; opacity: 1}
 textarea {min-height: 96px; resize: vertical}
-input:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible {outline: 3px solid var(--focus); outline-offset: 3px}
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {outline: 3px solid var(--focus); outline-offset: 3px}
 .room-row {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px}
 button {display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 16px; border: 1px solid transparent; border-radius: 7px; background: var(--sea); color: #fff; font-size: 14px; font-weight: 650; cursor: pointer}
 button:hover:not(:disabled) {background: #0d4c48}
@@ -77,6 +77,21 @@ button.text-btn:hover:not(:disabled) {background: none; color: #092e2b}
 .note {color: var(--secondary); font-size: 14px; margin-bottom: 18px}
 .nickname {margin-bottom: 14px; max-width: 240px}
 .send-row {margin-top: 12px}
+.gift-trial {margin-top: 18px}
+.gift-trial .note {margin: 6px 0 0}
+button.secondary-btn:not(:disabled) {background: transparent; border-color: #9eb3a8; color: var(--sea)}
+button.secondary-btn:hover:not(:disabled) {background: #ebf1e8; border-color: var(--sea)}
+#rule-fields {min-width: 0; padding: 0; margin: 0; border: 0}
+.gift-rule {display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 8px; align-items: end; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line)}
+.gift-rule label {min-width: 0; margin: 0}
+.gift-rule input, .gift-rule select {margin-top: 4px; font-weight: 400}
+.rule-line {grid-column: 1 / -1; grid-row: 2}
+.remove-rule {grid-column: 3; grid-row: 1}
+.rule-actions {display: flex; flex-wrap: wrap; gap: 8px}
+.rules-status, #gift-state {color: var(--secondary); font-size: 14px; overflow-wrap: anywhere}
+#gift-state:not(:empty) {margin: 0 0 14px}
+.rules-status:not(:empty) {margin: 8px 0}
+.rules-status[data-tone=error] {color: #914321}
 .readiness {flex-wrap: wrap; gap: 10px 20px; margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--secondary); font-size: 12px}
 .readiness > span {gap: 7px}
 .readiness i {color: #a67c2c}

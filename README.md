@@ -10,6 +10,8 @@ Big Fat Fish alternates between writing code and sneaking in a round of *Pearl D
 
 **How does the pay meter work?** While a stage or its console preview is open, each second of focus earns one fictional fish coin toward a daily goal of 3,600. Breaks count as visits, not paid time; reading, speaking and closing all stages also pause earnings. All windows share the same tally. Reopening resumes the same day's shift, and the totals reset at local midnight. The coins have no monetary value.
 
+**Gift reactions.** In the [studio](http://127.0.0.1:17871/studio), map an exact gift name to an action and a spoken line, then save. The defaults are a head tilt with floating hearts for 小心心, a flower to smell for 玫瑰, and a pretend coding session for 墨镜. A chalkboard centered along the front edge of the desk shows the saved gift–action pairs and pages through longer lists. She speaks the saved line verbatim with the gentle voice. An in-progress reply always finishes. Waiting gifts then play in arrival order before the remaining chat messages. Unmapped gifts are ignored; you can simulate a saved gift for free in local mode.
+
 ## Try it locally
 
 Use an Apple Silicon Mac with Node.js 22.17 or later, Python 3.11 or 3.12, and Google Chrome. From the project directory:
@@ -30,7 +32,7 @@ The first setup downloads the character animations, the chat model (about 1.12 G
 
 - Capture the **stage**, not the console, in Douyin Live Companion or OBS. For an OBS browser source, use the stage URL and set it to **1080 × 1920**. If OBS captures audio from the source, don't capture that same sound through desktop audio.
 - Start your broadcast on Douyin, then enter your `https://live.douyin.com/<number>` URL or numeric room ID in the console. Keep the dedicated Chrome window open and sign in there if prompted.
-- Once connected, the app reads newly visible text messages from that room and answers in order, one voice at a time. It holds up to 20 pending messages and skips ones waiting longer than 90 seconds. Local test messages are disabled until you disconnect.
+- Once connected, the app reads newly visible text messages from that room and answers in order, one voice at a time. It holds up to 20 pending messages and skips ones waiting longer than 90 seconds. A newly visible gift-tray notice must identify the sender and gift; hidden or animation-only gifts may be missed. Chat text is never treated as a gift. Local test messages and simulated gifts are disabled until you disconnect.
 
 The console connects to chat; it does not start a broadcast or send a video stream to Douyin.
 

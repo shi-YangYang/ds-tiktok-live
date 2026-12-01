@@ -312,7 +312,7 @@ export async function makeAvatar() {
   const seat={x:-2,y:seatHeight,scale:.79},posture={type:.5,beam:-2.0,afterglow:.1,listen:-1.4,chat:-.6,rest:.5,sneak:.3,scan:.2,think:-1.4,doze:1.1};
   const f=[...acting.type],paces=[14,14,14,13,6.2,6.1,5.8,4.9,12,11,12,5];
   let shape,blush;
-  let age=0,sink=.5,a=0,t=null,hat=false,mode='type',beat='type',clock=0,blinkAge=2,nextBlink=2.7,blinks=0;
+  let age=0,sink=.5,a=0,t=null,hat=false,voicing=false,beat='type',clock=0,blinkAge=2,nextBlink=2.7,blinks=0;
   im.on('beforeModelUpdate',()=>{
     const blink=age=>1-ease(age/.078)*(1-ease((age-.103)/.138));
     const l=f[0]<.024?0:f[0]*blink(blinkAge),r=f[1]<.024?0:f[1]*blink(blinkAge-.012);
@@ -328,7 +328,7 @@ export async function makeAvatar() {
     set('ParamBreath',.5+Math.sin(clock*1.64)*.43);
     // Smile in the cheeks and corners while talking; only the actual audio
     // envelope opens the lips. A silent pause still shuts them completely.
-    const opening=mode==='reply'?a:f[9];
+    const opening=voicing?a:f[9];
     set('ParamMouthOpenY',opening);set('JawOpen',opening*.63);set('ParamMouthForm',f[8]);
     set('ParamMouthX',.025);set('Param89',hat?1:0);
     shape?.(l,r,f[10],opening);blush?.(f[10]);
@@ -337,13 +337,18 @@ export async function makeAvatar() {
   const armRig=installArmRig(P,model,limbs,seat,app);shape=smileContours(P,model);blush=rosyCheeks(P,model);
   const draw=(seconds,amp,desk,wear=false)=>{
     const dt=t===null?1/30:Math.min(.080,Math.max(0,seconds-t));t=seconds;clock+=dt;
-    a=unit(amp*1.35);hat=wear;mode=desk.mode;
+    a=unit(amp*1.35);hat=wear;voicing=desk.voicing;
     const next=faceBeat[desk.beat]||faceBeat[desk.mode]||'type';
     if(next!==beat){age=0;beat=next;}
     age+=dt;blinkAge+=dt;nextBlink-=dt;
     if(nextBlink<=0&&beat!=='beam'){blinkAge=0;nextBlink=[4.6,3.55,5.2][blinks++%3];}
     const aim=acting[beat].slice();
-    if((beat==='type'||beat==='rest')&&clock<1.55){
+    if(desk.giftAction==='heart'){
+      smilePose(aim,.85);aim[6]=-12+2*Math.sin(desk.giftProgress*Math.PI*2);
+    }else if(desk.giftAction==='flower'){
+      const sniff=pulse(desk.giftProgress,.05,.23,.46,.23);
+      aim[0]=aim[1]=1-sniff;aim[2]=-.7;aim[4]-=10*sniff;aim[5]-=7*sniff;aim[6]+=8*sniff;
+    }else if((beat==='type'||beat==='rest')&&clock<1.55){
       // A warm welcome on opening the stage, then eyes back on the keys.
       smilePose(aim,1-ease((clock-.86)/.64));
     }else if(beat==='beam'){

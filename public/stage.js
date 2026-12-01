@@ -1,4 +1,4 @@
-import {createArt} from './art.js';
+import {createArt,giftActionLabels} from './art.js';
 const canvas=document.querySelector('#scene'), draw=createArt(canvas), button=document.querySelector('#unlock');
 const monitor=new URLSearchParams(location.search).has('monitor');
 const ac=new AudioContext(), analyser=ac.createAnalyser(), master=ac.createGain();
@@ -64,6 +64,15 @@ function start(turn){
   audioZero=at-offset;source.start(at,offset);
 }
 const waitNode=document.querySelector('#waitingList'), statusNode=document.querySelector('#currentStatus');
+const guideNode=document.querySelector('#giftGuide');
+let giftGuide=[],guideKey='[]';
+function syncGiftGuide(items){
+  const key=JSON.stringify(items);
+  if(guideKey===key)return;
+  guideKey=key;giftGuide=items;
+  const summary=items.length?'礼物玩法：'+items.map(({gift,action})=>`送「${gift}」，大肥鱼会${giftActionLabels[action]}`).join('；')+'。':'';
+  if(guideNode.textContent!==summary)guideNode.textContent=summary;
+}
 let waiting=[],waitingKey='[]';
 function syncWaiting(items){
   const key=JSON.stringify(items);
@@ -74,7 +83,8 @@ function syncWaiting(items){
   }));
 }
 async function receive(s){
-  state=s;connection='connected';syncWaiting(s.waiting||[]);
+  state=s;connection='connected';syncWaiting([...(s.gift?.waiting||[]),...(s.waiting||[])]);
+  syncGiftGuide(s.gift?.guide||[]);
   if(s.shift){
     const sh=s.shift;
     canvas.dataset.shift=sh.mode;canvas.dataset.remainingSeconds=sh.remainingSeconds;canvas.dataset.focusSeconds=sh.focusSeconds;
@@ -102,7 +112,7 @@ function frame(ts){
   const now=Date.now(),turn=state.turn, inTime=!!turn&&now>=turn.startAt&&now<turn.startAt+turn.duration;
   const speaking=!!(inTime && (monitor?!!pcm:playingID===turn.id&&ac.state==='running'));
   const phase=connection==='connected'?state.room.phase:connection==='disconnected'?'reconnecting':'connecting';
-  const queued=turn&&now<turn.startAt?{user:turn.user,text:turn.question}:null;
+  const queued=turn&&now<turn.startAt?{kind:turn.kind,user:turn.user,text:turn.question}:null;
   const display=queued?state.last:(turn||state.last);
   const working=queued||state.working;
   const isCurrent=!!turn&&display?.id===turn.id;
@@ -113,8 +123,10 @@ function frame(ts){
   // A completed exchange lingers briefly; it isn't a permanent overlay on the game.
   const age=display?now-(display.startAt+display.duration):Infinity;
   const chatOpacity=working||turn?1:Math.max(0,Math.min(1,(8500-age)/650));
-  const currentStatus=working?'【准备中】':inTime?'【回答中】':display&&chatOpacity>0?'【已回答】':'';
-  const view={phase,display,speaking,working,caption,shift:state.shift,chatOpacity,waiting,currentStatus};
+  const isGift=(working||display)?.kind==='gift';
+  const currentStatus=working?'【准备中】':inTime?(isGift?'【答谢中】':'【回答中】'):display&&chatOpacity>0?(isGift?'【已答谢】':'【已回答】'):'';
+  const giftAct=inTime&&turn.kind==='gift'?{action:turn.action,user:turn.user,gift:turn.gift,startedAt:turn.startAt,endsAt:turn.startAt+turn.duration}:null;
+  const view={phase,display,speaking,working,caption,shift:state.shift,chatOpacity,waiting,currentStatus,giftAct,giftGuide};
   if(statusNode.textContent!==currentStatus)statusNode.textContent=currentStatus;
   const a=sampleAmp(turn,now);envelope=a>envelope?a:envelope*.67;
   const id=speaking?turn.id:'';if(canvas.dataset.playing!==id)canvas.dataset.playing=id;

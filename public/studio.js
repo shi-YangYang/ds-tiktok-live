@@ -2,6 +2,9 @@ const byId = id => document.getElementById(id);
 const roomForm = byId('room'), trialForm = byId('trial');
 const url = byId('url'), nickname = byId('name'), message = byId('msg');
 const connect = byId('connect'), disconnect = byId('off'), send = byId('send');
+const trialGift = byId('trial-gift'), giftChoice = byId('gift-choice'), giftState = byId('gift-state');
+const ruleForm = byId('gift-rules'), ruleList = byId('rule-list'), rulesStatus = byId('rules-status');
+const addRule = byId('add-rule'), saveRules = byId('save-rules'), retryRules = byId('retry-rules');
 const phase = byId('phase'), status = byId('state'), feedback = byId('feedback');
 const phaseInfo = {
   local: ['本地试播', 'ready'], opening: ['连接中', 'wait'],
@@ -10,6 +13,86 @@ const phaseInfo = {
 };
 const voiceInfo = { ready: '就绪', loading: '加载中', error: '未就绪', idle: '等待中' };
 let snapshot = null, online = false, busy = '', notice = null;
+let savedRules = null, dirtyRules = false, loadingRules = false;
+
+function ruleMessage(text, error = false) {
+  rulesStatus.textContent = text;
+  rulesStatus.dataset.tone = error ? 'error' : '';
+}
+function appendRule({gift = '', action = 'heart', line = ''} = {}) {
+  const row = byId('rule-template').content.firstElementChild.cloneNode(true);
+  for (const [key, value] of Object.entries({gift, action, line})) row.querySelector('[name=' + key + ']').value = value;
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', gift ? gift + '的回应' : '新礼物的回应');
+  ruleList.append(row);
+  return row;
+}
+function showRules(rules) {
+  savedRules = rules;
+  dirtyRules = false;
+  ruleList.replaceChildren();
+  for (const rule of rules) appendRule(rule);
+  const selected = giftChoice.value;
+  giftChoice.replaceChildren(...rules.map(({gift}) => new Option(gift, gift)));
+  if (!rules.length) giftChoice.add(new Option('尚未配置礼物', ''));
+  else if (rules.some(({gift}) => gift === selected)) giftChoice.value = selected;
+}
+async function loadRules() {
+  if (loadingRules || dirtyRules) return;
+  loadingRules = true;
+  retryRules.hidden = true;
+  ruleMessage('正在读取规则…');
+  drawControls();
+  try {
+    const response = await fetch('/api/gift-rules', {cache: 'no-store'});
+    if (!response.ok) throw Error();
+    const {rules} = await response.json();
+    showRules(rules);
+    ruleMessage(rules.length ? '' : '还没有规则，可以添加第一份礼物。');
+  } catch {
+    savedRules = null;
+    giftChoice.replaceChildren(new Option('未读取到礼物规则', ''));
+    ruleMessage('礼物规则读取失败，请重试。', true);
+    retryRules.hidden = false;
+  } finally {
+    loadingRules = false;
+    drawControls();
+  }
+}
+function markRulesDirty() {
+  dirtyRules = true;
+  ruleMessage('有未保存的修改。');
+  drawControls();
+}
+ruleForm.addEventListener('input', markRulesDirty);
+addRule.addEventListener('click', () => {
+  const row = appendRule();
+  markRulesDirty();
+  row.querySelector('input').focus();
+});
+ruleList.addEventListener('click', event => {
+  const remove = event.target.closest('.remove-rule');
+  if (!remove) return;
+  const row = remove.closest('.gift-rule'), next = row.nextElementSibling || row.previousElementSibling;
+  row.remove();
+  markRulesDirty();
+  (next?.querySelector('[name=gift]') || addRule).focus();
+});
+retryRules.addEventListener('click', loadRules);
+ruleForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (saveRules.disabled) return;
+  const rules = Array.from(ruleList.children, row => ({
+    gift: row.querySelector('[name=gift]').value.trim(),
+    action: row.querySelector('[name=action]').value,
+    line: row.querySelector('[name=line]').value.trim()
+  }));
+  ruleMessage('正在保存…');
+  void action('rules', '/api/gift-rules', {rules}, result => {
+    showRules(result.rules);
+    ruleMessage(result.rules.length ? '礼物回应已保存。' : '规则已清空，礼物不再触发回应。');
+  }, error => ruleMessage(error, true));
+});
 
 function noticeOf(text = '', tone = 'ready') {
   notice = text ? { text, tone } : null;
@@ -31,9 +114,20 @@ function drawControls() {
   disconnect.hidden = !online || local;
   disconnect.disabled = !!busy;
   send.disabled = !online || !!busy || !local;
+  giftChoice.disabled = trialGift.disabled = send.disabled || loadingRules || !savedRules?.length;
+  byId('rule-fields').disabled = !online || loadingRules || !savedRules || busy === 'rules';
+  saveRules.disabled = !dirtyRules || !!busy;
+  addRule.disabled = ruleList.childElementCount >= 32;
+  retryRules.disabled = !online;
   nickname.disabled = message.disabled = !online || !local;
   byId('trial-note').textContent = online && !local
-    ? '断开直播间后可以发送本地试播弹幕。' : '仅在本机试播，不会发到抖音。';
+    ? '断开直播间后，可以试发弹幕或模拟收到礼物。' : '仅在本机试播，不会发到抖音。';
+  const gift = snapshot?.gift, active = gift?.active;
+  const giftLabel = !online ? '' : [
+    active ? (active.phase === 'playing' ? '正在回应：' : '准备回应：') + active.gift : '',
+    gift?.waiting?.length ? gift.waiting.length + ' 份礼物待回应' : ''
+  ].filter(Boolean).join(' · ');
+  if (giftState.textContent !== giftLabel) giftState.textContent = giftLabel;
 }
 function roomDetail(room) {
   if (room.phase === 'local') return '尚未接入抖音。';
@@ -56,7 +150,7 @@ function render(s) {
   byId('brain-led').dataset.tone = brain[1];
   byId('voice').textContent = '温柔声线' + (voiceInfo[vPhase] || '等待中');
   byId('voice-led').dataset.tone = vPhase === 'ready' ? 'ready' : vPhase === 'error' ? 'error' : 'wait';
-  byId('activity').textContent = s.working ? '正在读弹幕' : s.turn ? '正在播出回复' : s.shift?.mode === 'break' ? '偷偷摸鱼中' : s.shift ? '专心敲代码' : '等待舞台';
+  byId('activity').textContent = s.gift?.active ? (s.gift.active.phase === 'playing' ? '正在回应礼物' : '准备回应礼物') : s.working ? '正在读弹幕' : s.turn ? '正在播出回复' : s.shift?.mode === 'break' ? '偷偷摸鱼中' : s.shift ? '专心敲代码' : '等待舞台';
   byId('counts').textContent = '已播 ' + s.counts.answered + ' 条 · 待播 ' + s.pending + ' 条';
   drawControls();
   drawFeedback();
@@ -64,9 +158,11 @@ function render(s) {
 
 const events = new EventSource('/events');
 events.onmessage = event => {
+  const reconnected = !online;
   snapshot = JSON.parse(event.data);
   online = true;
   render(snapshot);
+  if (reconnected && busy !== 'rules') void loadRules();
 };
 events.onerror = () => {
   online = false;
@@ -81,7 +177,7 @@ events.onerror = () => {
   drawControls();
 };
 
-async function action(kind, path, data, done) {
+async function action(kind, path, data, done, failed = text => noticeOf(text, 'error')) {
   if (!online || busy) return;
   busy = kind;
   noticeOf();
@@ -90,9 +186,9 @@ async function action(kind, path, data, done) {
     const response = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
     const result = await response.json();
     if (!response.ok) throw Error(result.error || '操作失败，请重试。');
-    done();
+    done(result);
   } catch (error) {
-    noticeOf(error instanceof TypeError ? '本机服务未响应，请稍后重试。' : error.message, 'error');
+    failed(error instanceof TypeError ? '本机服务未响应，请稍后重试。' : error.message);
   } finally {
     busy = '';
     drawControls();
@@ -114,4 +210,11 @@ trialForm.addEventListener('submit', event => {
     if (message.value === submitted) message.value = '';
     noticeOf('试播弹幕已送达。');
   });
+});
+trialGift.addEventListener('click', () => {
+  if (trialGift.disabled) return;
+  const gift = giftChoice.value;
+  void action('gift', '/api/trial-gift', {
+    id: crypto.randomUUID(), user: '试播观众', gift, count: 1
+  }, result => noticeOf(result.accepted ? '已模拟收到「' + gift + '」，大肥鱼会按规则回应。' : '这份礼物没有加入回应队列。'));
 });

@@ -60,7 +60,7 @@
         </div>
       </section>
       <section class="trial-section" aria-labelledby="trial-title">
-        <header class="section-head"><h2 id="trial-title">试播弹幕</h2></header>
+        <header class="section-head"><h2 id="trial-title">本地试播</h2></header>
         <p id="trial-note" class="note">仅在本机试播，不会发到抖音。</p>
         <form id="trial">
           <div class="nickname">
@@ -73,12 +73,44 @@
             <button id="send" type="submit" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>发送试播弹幕</button>
           </div>
         </form>
+        <div class="gift-trial">
+          <label for="gift-choice">模拟收到礼物</label>
+          <div class="room-row">
+            <select id="gift-choice" aria-describedby="gift-note" disabled><option>正在读取规则…</option></select>
+            <button id="trial-gift" class="secondary-btn" type="button" disabled>免费模拟</button>
+          </div>
+          <p id="gift-note" class="note">使用下方已保存的规则，不会真的送礼。</p>
+        </div>
       </section>
       <div class="readiness" aria-label="播出状态">
         <span><i id="brain-led"></i><span id="brain">回复状态待定</span></span>
         <span><i id="voice-led"></i><span id="voice">播音状态待定</span></span>
       </div>
       <p id="feedback" role="status" aria-atomic="true"></p>
+      <section class="trial-section" aria-labelledby="rules-title">
+        <header class="section-head"><h2 id="rules-title">礼物回应</h2></header>
+        <p class="note">读到已配置的礼物，大肥鱼就做对应的动作，说出这句台词。她会先答完手上的弹幕，再回应礼物，之后继续读排队的弹幕。其他礼物不触发回应。</p>
+        <p id="gift-state" role="status"></p>
+        <form id="gift-rules">
+          <fieldset id="rule-fields" disabled>
+            <div id="rule-list"></div>
+            <div class="rule-actions">
+              <button id="add-rule" class="secondary-btn" type="button">添加礼物</button>
+              <button id="save-rules" type="submit" disabled>保存规则</button>
+            </div>
+          </fieldset>
+          <p id="rules-status" class="rules-status" role="status">正在读取规则…</p>
+          <button id="retry-rules" type="button" class="text-btn" hidden>重新读取规则</button>
+        </form>
+        <template id="rule-template">
+          <div class="gift-rule">
+            <label>礼物名称<input name="gift" type="text" required autocomplete="off" placeholder="最多 32 字"></label>
+            <label>动作<select name="action"><option value="heart">歪头冒爱心</option><option value="flower">闭眼闻花</option><option value="patrol">切屏装忙</option></select></label>
+            <label class="rule-line">台词<input name="line" type="text" required autocomplete="off" placeholder="收到礼物时说什么？最多 80 字"></label>
+            <button class="text-btn remove-rule" type="button">删除</button>
+          </div>
+        </template>
+      </section>
     </div>
   </main>
   <script src="/studio.js" type="module"></script>

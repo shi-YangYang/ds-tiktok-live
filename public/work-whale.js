@@ -309,23 +309,26 @@ export async function makeWorkWhale(){
     const dt=prior===undefined?0:clamp(t-prior,0,.080);prior=t;clock+=dt;
     if(next!==mode){if(singleLid(mode))beam=0;mode=next;since=clock;}
     const age=clock-since,typing=mode==='work',reply=mode==='reply';
+    const heart=rig.giftAction==='heart',flower=rig.giftAction==='flower',p=rig.giftProgress;
+    const sniff=flower?rise(p,.05,.28)*(1-rise(p,.74,.97)):0;
     const sneaking=mode==='break',checkRoom=sneaking?rise(age%4.8,2.95,3.25)*(1-rise(age%4.8,3.55,3.85)):0;
     const scan=mode==='scan',thought=mode==='think',nap=mode==='doze';
     const sweep=(1-Math.cos(2*Math.PI*age/1.4))*.5;
     const dip=nap?.5-.5*Math.cos(2*Math.PI*age/1.65):0;
-    const target=typing?0:sneaking?.69+.17*checkRoom:scan?.51+.17*sweep:nap?.57-.52*dip:mode==='glance'?.38:1;
+    const target=flower?1-.36*sniff:typing?0:sneaking?.69+.17*checkRoom:scan?.51+.17*sweep:nap?.57-.52*dip:mode==='glance'?.38:1;
     const up=spring(attention,target,6.2,dt),sight=spring(eyes,target,13.5,dt);
-    const side=spring(aside,sneaking?1-.8*checkRoom:scan?.30+.70*sweep:0,13,dt);
+    const side=spring(aside,flower?.8:sneaking?1-.8*checkRoom:scan?.30+.70*sweep:0,13,dt);
     const gazeUp=spring(upEye,thought?1:0,14,dt);
-    const tilt=spring(cant,thought?4.2:scan?-1.5-.9*sweep:nap?-2*dip:0,7.5,dt);
-    const want=reply?clamp((amp-.045)*1.30):0;
+    const tilt=spring(cant,heart?6+1.5*Math.sin(2*Math.PI*p):flower?-5.2*sniff:thought?4.2:scan?-1.5-.9*sweep:nap?-2*dip:0,7.5,dt);
+    const want=rig.voicing?clamp((amp-.045)*1.30):0;
     lip+=(want-lip)*(1-Math.exp(-(want>lip?28:19)*dt));if(lip<.006)lip=0;
     const phrase=age%3.9,blink=(clock+1.75)%5.3;
     const blinkAmount=rise(blink,4.06,4.14)*(1-rise(blink,4.18,4.30));
-    const grin=reply?rise(phrase,.05,.25)*(1-rise(phrase,1.52,1.76)):0;
+    const grin=heart?rise(p,.06,.19)*(1-rise(p,.65,.88)):reply?rise(phrase,.05,.25)*(1-rise(phrase,1.52,1.76)):0;
     // These three quiet acts use a single cel for each blink, never the
     // open iris and an opaque painted eyelid fading through one another.
-    if(singleLid(mode))beam=(nap?age>=.20:blinkAmount>=.55)?1:0;
+    if(flower)beam=sniff>.55||blinkAmount>=.55?1:0;
+    else if(singleLid(mode))beam=(nap?age>=.20:blinkAmount>=.55)?1:0;
     else beam+=(Math.max(blinkAmount,grin)-beam)*(1-Math.exp(-24*dt));
 
     c.clearRect(0,0,N,N);c.drawImage(desk,0,0,N,N);
