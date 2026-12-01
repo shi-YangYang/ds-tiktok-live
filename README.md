@@ -6,7 +6,7 @@ Big Fat Fish alternates between writing code and sneaking in a round of *Pearl D
 
 ![Two frames from the same broadcast: coding on the left, playing Pearl Dive on the right](preview/desk-shift.jpg)
 
-**Whose turn is it?** Below the work card, the upper-left list shows the first three waiting messages, with an overflow count for the rest. The current viewer’s question and the spoken reply appear separately in the center. The remaining messages move up as each one is claimed. [See three messages arriving together](preview/queue-stage.png).
+**Whose turn is it?** The message Big Fat Fish is answering stays at the top of the list on the left, just below the work card. Waiting messages follow in order, with a count for any that don't fit. Only her reply appears in the center, a few characters at a time as she speaks. [See three messages arriving together](preview/queue-left.png).
 
 **How does the pay meter work?** While a stage or its console preview is open, each second of focus earns one fictional fish coin toward a daily goal of 3,600. Breaks count as visits, not paid time; reading, speaking and closing all stages also pause earnings. All windows share the same tally. Reopening resumes the same day's shift, and the totals reset at local midnight. The coins have no monetary value.
 

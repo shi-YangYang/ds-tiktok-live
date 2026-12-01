@@ -483,19 +483,10 @@ function header(c,s,w,radius,mode){
   rounded(c,x+13,99,bw,4,2,'#34546a');
   if(ratio>0)rounded(c,x+13,99,bw*ratio,4,Math.min(2,bw*ratio/2),'#ffce7c');
 }
-let quoteCache, replyCache;
-function quoteLayout(c,user,text,width){
-  if(quoteCache?.user===user&&quoteCache.text===text&&quoteCache.width===width)return quoteCache;
-  c.font='700 15px '+cn;
-  const nick=fit(c,'@'+user,100)[0], nameWidth=Math.ceil(c.measureText(nick).width);
-  const indent=12+nameWidth+15, limit=width-indent-14;
-  c.font='600 17px '+cn;
-  const lines=fit(c,text,limit,1),longest=Math.max(0,...lines.map(line=>c.measureText(line).width));
-  return quoteCache={user,text,width,nick,indent,lines,w:Math.ceil(indent+longest+14),h:27};
-}
+let replyCache;
 function replyLayout(c,full,width){
   if(replyCache?.full===full&&replyCache.width===width)return replyCache;
-  const gutter=65, size=20, max=width-gutter-16;
+  const gutter=16, size=20, max=width-2*gutter;
   c.font='650 '+size+'px '+cn;
   const lines=fit(c,full,max,Infinity),pages=[];
   let pos=0;
@@ -504,69 +495,69 @@ function replyLayout(c,full,width){
     for(const line of pair)pos+=line.length;
   }
   const longest=Math.max(0,...lines.map(v=>c.measureText(v).width));
-  return replyCache={full,width,gutter,size,pages,w:Math.ceil(gutter+longest+16),h:lines.length>1?56:32};
+  return replyCache={full,width,gutter,size,pages,w:Math.ceil(longest+2*gutter),h:lines.length>1?56:32};
 }
-// Only the head of a long line is drawn. Positions always come from the full
-// server FIFO; the current speaker is not part of it. Cache wrapping between ticks.
+// One list for viewer messages. Promoting a viewer changes the status in
+// their row; it never draws a second copy of their question above the reply.
+const visibleWaiting=3,lineStep=22;
 let lineCache;
-function waitingList(c,items,width,y){
-  if(!items?.length)return;
+function commentList(c,waiting,status,user,question,width,y,opacity){
+  if(!status&&!waiting?.length)return;
   const w=Math.min(width,348);
-  if(lineCache?.items!==items||lineCache.width!==w){
-    const rows=items.slice(0,3).map((it,i)=>{
-      const badge='【排队中'+(i+1)+'】';
+  if(!lineCache||lineCache.waiting!==waiting||lineCache.width!==w||lineCache.status!==status||
+     lineCache.user!==user||lineCache.question!==question){
+    const row=(badge,nick,text)=>{
       c.font='650 14px '+cn;
-      const name=fit(c,'@'+it.user,79)[0], nx=87, tx=nx+Math.ceil(c.measureText(name).width)+9;
+      const name=fit(c,'@'+nick,79)[0],nx=87,tx=nx+Math.ceil(c.measureText(name).width)+9;
       c.font='550 16px '+cn;
-      return {badge,name,nx,tx,text:fit(c,it.text,w-tx-9)[0]||''};
-    });
-    lineCache={items,width:w,rows};
+      return {badge,name,nx,tx,text:fit(c,text,w-tx-9)[0]||''};
+    };
+    const rows=(waiting||[]).slice(0,visibleWaiting).map((it,i)=>row('【排队中'+(i+1)+'】',it.user,it.text));
+    if(status)rows.unshift(row(status,user,question));
+    lineCache={waiting,width:w,status,user,question,rows};
   }
-  const rows=lineCache.rows,h=rows.length*22+4;
-  rounded(c,0,y,w,h,8,'rgba(10,38,54,.93)','rgba(158,211,205,.58)');
+  const {rows}=lineCache;
+  c.save();if(!waiting?.length)c.globalAlpha*=opacity;
+  rounded(c,0,y,w,rows.length*lineStep+4,8,'rgba(10,38,54,.93)','rgba(158,211,205,.58)');
   rows.forEach((r,i)=>{
-    const base=y+18+i*22;
-    txt(c,r.badge,5,base,14,'#9ee7d3',720);
+    const base=y+18+i*lineStep,active=!!status&&i===0;
+    c.save();
+    if(active){
+      if(waiting?.length)c.globalAlpha*=opacity;
+      const hot=status==='【回答中】';
+      rounded(c,4,base-15,77,19,8,hot?'#ffe0a1':'#d1ebe3');
+      txt(c,r.badge,42.5,base,14,hot?'#563b22':'#234d4b',750,cn,'center');
+    }else txt(c,r.badge,5,base,14,'#9ee7d3',720);
     txt(c,r.name,r.nx,base,14,'#c8dfdf',650);
     txt(c,r.text,r.tx,base,16,'#fff8ea',550);
+    c.restore();
     if(i+1<rows.length)line(c,11,base+5,w-11,base+5,'rgba(169,210,212,.18)',1);
   });
-  if(items.length>rows.length){
-    const extra='另有 '+(items.length-rows.length)+' 条';
+  if(waiting?.length>visibleWaiting){
+    const extra='另有 '+(waiting.length-visibleWaiting)+' 条';
     c.font='650 13px '+cn;const bw=c.measureText(extra).width+16;
     rounded(c,w+6,y,bw,22,9,'#214859');
     txt(c,extra,w+14,y+16,13,'#e4f2e9',650);
   }
+  c.restore();
 }
 function conversation(c,s,width,firstRowY){
-  waitingList(c,s.waiting,width,firstRowY);
   const current=s.working||s.display,question=current?.text||current?.question;
-  if(!question||s.chatOpacity===0||!s.currentStatus)return;
-  const user=current.user||'小听众',cap=Math.min(width,430);
-  const q=quoteLayout(c,user,question,cap),center=width/2,qx=center-q.w/2;
-  // Reserve a steady central rail; arrivals in the left-hand queue do not
-  // push an in-progress answer or its caption down onto the character.
-  const badgeY=firstRowY+75,qy=badgeY+21;
-  c.save();c.globalAlpha=s.chatOpacity??1;
-  const hot=s.currentStatus==='【回答中】';
-  rounded(c,center-42,badgeY,84,20,10,hot?'#ffe0a1':'#d1ebe3');
-  txt(c,s.currentStatus,center,badgeY+15,14,hot?'#563b22':'#234d4b',750,cn,'center');
-  rounded(c,qx,qy,q.w,q.h,12,'rgba(8,35,51,.95)','rgba(178,225,215,.55)');
-  txt(c,q.nick,qx+13,qy+20,15,'#a7e9d6',700);
-  line(c,qx+q.indent-9,qy+8,qx+q.indent-9,qy+22,'#548582',1);
-  txt(c,q.lines[0]||'',qx+q.indent,qy+20,17,'#f6faf2',600);
-
-  // Place the spoken prefix on paper under the question; never draw future words.
+  const opacity=s.chatOpacity??1,status=question&&opacity>0?s.currentStatus:'';
+  commentList(c,s.waiting,status,current?.user||'小听众',question,width,firstRowY,opacity);
+  if(!status)return;
+  const cap=Math.min(width,430),center=width/2;
+  c.save();c.globalAlpha*=opacity;
+  // Only the spoken prefix occupies the central bubble. Reserve space for
+  // a full list so new arrivals don't move the caption while it is being read.
   const full=s.display?.answer,shown=s.caption;
   if(!s.working&&full&&shown){
     const r=replyLayout(c,full,cap),page=r.pages.findLast(p=>shown.length>p.at);
     if(page){
-      const x=center-r.w/2,top=qy+q.h+4,tip=x+r.w-26;
+      const x=center-r.w/2,top=firstRowY+(1+visibleWaiting)*lineStep+12,tip=x+r.w-26;
       c.save();c.shadowColor='rgba(8,26,42,.30)';c.shadowBlur=6;c.shadowOffsetY=2;
       rounded(c,x,top,r.w,r.h,13,'#fff8e7');c.restore();
       shape(c,'M'+(tip-10)+' '+(top+r.h-1)+' l12 7 -2 -8Z','#fff8e7');
-      rounded(c,x+7,top+5,52,23,10,'#dceedf');
-      txt(c,'大肥鱼',x+33,top+22,14,'#2d6155',700,cn,'center');
       let remaining=shown.length-page.at;
       for(const [i,row] of page.lines.entries()){
         if(remaining<=0)break;
