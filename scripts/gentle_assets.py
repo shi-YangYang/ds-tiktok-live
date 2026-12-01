@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import quote
 ROOT=Path(__file__).resolve().parents[1]
-DEST=ROOT/'.runtime'/'feiyu-gentle'
+DEST=Path(os.environ.get('FISH_RUNTIME') or ROOT/'.runtime')/'feiyu-gentle'
 REV='f37e9d1dda26e8b45b4e9f1b4c347c0a07b797e2'
 REPO='Esmerubphire/FeiyuVoice-CosyVoice3'
 URLS=['https://modelscope.cn/models/'+REPO+'/resolve/master/','https://hf-mirror.com/'+REPO+'/resolve/'+REV+'/','https://huggingface.co/'+REPO+'/resolve/'+REV+'/']
@@ -14,7 +14,7 @@ def digest(p):
   for k in iter(lambda:f.read(1<<22),b''):h.update(k)
  return h.hexdigest()
 def main():
- manifest=json.loads((ROOT/'scripts/gentle-sources.json').read_text()); jobs=[]; files={}; dest=DEST; dest.mkdir(parents=True,exist_ok=True)
+ manifest=json.loads((ROOT/'scripts/gentle-sources.json').read_text(encoding='utf-8')); jobs=[]; files={}; dest=DEST; dest.mkdir(parents=True,exist_ok=True)
  chunk=32<<20
  for name,info in manifest.items():
   size=info['bytes'];path=dest/name;path.parent.mkdir(parents=True,exist_ok=True)

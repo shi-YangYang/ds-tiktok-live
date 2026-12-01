@@ -1,0 +1,111 @@
+import {readFileSync, writeFileSync, renameSync, rmSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {cleanAnswer, persona} from './brain.mjs';
+
+const defaults={mode:'local',baseUrl:'https://api.deepseek.com',model:'',apiKey:''};
+const visible=({mode,baseUrl,model,apiKey})=>({mode,baseUrl,model,hasKey:!!apiKey});
+const sameApi=(a,b)=>a&&b&&a.baseUrl===b.baseUrl&&a.model===b.model&&a.apiKey===b.apiKey;
+function base(value){
+  let u;
+  try{if(typeof value!=='string'||value.length>1200||/[\u0000-\u001f\\]/.test(value))throw Error();u=new URL(value.trim());}
+  catch{throw Error('请输入完整的 API 基础地址，例如 https://api.deepseek.com');}
+  if(u.username||u.password||/[?#]/.test(u.href))throw Error('API 基础地址不可包含凭据、查询参数或片段');
+  const loopback=['localhost','127.0.0.1','[::1]'].includes(u.hostname);
+  if(u.protocol!=='https:'&&!(u.protocol==='http:'&&loopback))throw Error('远程地址请使用 HTTPS；本机地址可以使用 HTTP');
+  if(/\/(?:models|chat\/completions)\/?$/.test(u.pathname))throw Error('请填写基础地址，不要包含 /models 或 /chat/completions');
+  return u.href.replace(/\/+$/,'');
+}
+const validId=id=>typeof id==='string' && id.length<=256 && !!id.trim() && !/[\p{Cc}\p{Cf}]/u.test(id);
+function draft(data,saved,action){
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('模型设置格式不正确');
+  const mode=data.mode??saved.mode;
+  if(!['local','api'].includes(mode))throw Error('请选择本机模型或 API 模型');
+  const baseUrl=base(data.baseUrl??saved.baseUrl);
+  const apiKey=data.apiKey===undefined?(baseUrl===saved.baseUrl?saved.apiKey:''):data.apiKey;
+  if(typeof apiKey!=='string'||apiKey.length>4096||/[^\x21-\x7e]/.test(apiKey))throw Error('API Key 格式不正确');
+  const model=data.model??saved.model;
+  if(typeof model!=='string'||(model!==''&&!validId(model))||(action!=='list'&&mode==='api'&&!validId(model)))throw Error('请选择或填写有效的模型 ID');
+  if(apiKey&&(model.includes(apiKey)||baseUrl.includes(apiKey)))throw Error('请将 API Key 单独填在密钥栏');
+  return {mode,baseUrl,model:model.trim(),apiKey};
+}
+class ApiError extends Error {}
+async function request(c,path,payload,ms){
+  const signal=AbortSignal.timeout(ms);
+  try {
+    const headers={Accept:'application/json'};
+    if(c.apiKey)headers.Authorization='Bearer '+c.apiKey;
+    if(payload)headers['Content-Type']='application/json';
+    const response=await fetch(c.baseUrl+'/'+path,{method:payload?'POST':'GET',headers,body:payload?JSON.stringify(payload):undefined,redirect:'manual',signal});
+    if(!response.ok){
+      await response.body?.cancel();
+      const code=response.status;
+      const detail=({401:'请检查 API Key',403:'请检查密钥权限',404:'请检查基础地址或模型 ID',429:'请求受限，请稍后重试'})[code]||(code>=300&&code<400?'请直接填写最终的 API 地址':'请检查服务状态和模型 ID');
+      throw new ApiError('模型服务返回 HTTP '+code+'，'+detail);
+    }
+    const limit=1024*1024;
+    const chunks=[];let size=0;
+    for await(const chunk of response.body){
+      size+=chunk.length;if(size>limit)throw new ApiError('模型服务响应过大');
+      chunks.push(chunk);
+    }
+    try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new ApiError('模型服务未返回有效 JSON，请检查基础地址');}
+  }catch(e){
+    // Never log or forward provider response bodies, URLs, credentials or fetch errors.
+    if(e instanceof ApiError)throw e;
+    throw new ApiError(signal.aborted?'模型请求超时，请重试':'连接模型服务失败，请检查网络和基础地址');
+  }
+}
+async function chat(c,messages,test=false){
+  const payload={model:c.model,messages,stream:false,max_tokens:test?16:192};
+  // Native DeepSeek thinking consumes the output budget before emitting a spoken answer.
+  // Do not send this provider-specific extension to other compatible services.
+  if(new URL(c.baseUrl).hostname==='api.deepseek.com')payload.thinking={type:'disabled'};
+  const data=await request(c,'chat/completions',payload,test?20000:45000);
+  const answer=data?.choices?.[0]?.message?.content;
+  if(typeof answer!=='string'||!answer.trim()||(c.apiKey&&answer.includes(c.apiKey)))throw new ApiError('模型未返回可用的回复文字');
+  return answer;
+}
+export function makeConfiguredBrain(file,local){
+  let saved=defaults,active=null,lastDraft=null;
+  function probeResult(c,error=''){
+    const result={ok:!error,error};
+    if(sameApi(c,saved))active=result;
+    else lastDraft={config:c,result};
+  }
+  try{saved=draft(JSON.parse(readFileSync(file,'utf8')),defaults,'save');}
+  catch(e){if(e.code!=='ENOENT')console.warn('模型配置读取失败，暂用本机模型；原配置文件已保留。');}
+  return {
+    settings:()=>visible(saved),
+    get state(){return saved.mode==='local'?{...local.state,mode:'local'}:{
+      label:active?.error?'模型未就绪':active?.ok?'API 已连接':'API 已配置',error:active?.error||'',mode:'api'
+    };},
+    async ready(){if(saved.mode==='local')await local.ready();},
+    save(data){
+      const c=draft(data,saved,'save'),temp=file+'.'+randomUUID()+'.tmp';
+      try{writeFileSync(temp,JSON.stringify(c)+'\n',{flag:'wx',mode:0o600,flush:true});renameSync(temp,file);}
+      catch(e){if(e.code!=='EEXIST')try{rmSync(temp,{force:true});}catch{}throw Error('模型设置保存失败，请检查数据目录');}
+      if(!sameApi(c,saved))active=sameApi(c,lastDraft?.config)?lastDraft.result:null;
+      saved=c;lastDraft=null;return visible(c);
+    },
+    async list(data){
+      const c=draft({...data,mode:'api'},saved,'list');
+      const list=await request(c,'models',null,12000);
+      if(!Array.isArray(list?.data))throw new ApiError('服务未返回模型列表，可以手动填写模型 ID');
+      return {models:[...new Set(list.data.map(x=>x?.id).filter(id=>validId(id)&&(!c.apiKey||!id.includes(c.apiKey))))]};
+    },
+    async test(data){
+      const c=draft({...data,mode:'api'},saved,'test');
+      try{await chat(c,[{role:'user',content:'只回复 OK。'}],true);probeResult(c);}
+      catch(e){probeResult(c,e.message);throw e;}
+      return {ok:true,model:c.model};
+    },
+    async answer(message){
+      const c=saved;
+      if(c.mode==='local')return local.answer(message);
+      try{
+        const answer=cleanAnswer(await chat(c,[{role:'system',content:persona},{role:'user',content:message}]));
+        if(sameApi(saved,c))active={ok:true,error:''};return answer;
+      }catch(e){if(sameApi(saved,c))active={ok:false,error:e.message};throw e;}
+    }
+  };
+}

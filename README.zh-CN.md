@@ -12,21 +12,36 @@
 
 **送礼时她会做什么？** 在[导播台](http://127.0.0.1:17871/studio)的「礼物回应」里设定礼物名、动作和台词，点「保存规则」。默认小心心会让她歪头冒爱心，玫瑰让她闭眼闻花，墨镜让她切回代码装忙。桌子前沿正中的「礼物小黑板」会同步列出已保存的礼物和动作，规则较多时自动翻页。她用温柔声线念你写的台词，不临场改词。已经接手的回复会说完，接下来先按送达顺序答谢礼物，最后继续之前排队的弹幕。未配置的礼物不触发；本地可选一份已保存的礼物点「免费模拟」。
 
-## 在本机试播
+## Windows 直播版（x64）
+
+1. 运行 `WhaleWave-1.0.0-windows-x64-setup.exe`。软件使用 WebView2（缺少时安装程序会联网获取），不必另外安装 Node.js。启动后只打开「直播设置」。点右上角 **显示大肥鱼**，再到直播伴侣采集新开的 **【大肥鱼】** 窗口。
+2. 工位角色和 64 位 Python 随包提供，**不需要单独装 Python，也不用配置 PATH**。要让她自动回答并播音，在设置点「准备直播资源」即可。如果提示缺少 DLL，请先安装[微软 Visual C++ v14 x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。首次下载约 1.12 GB 对话模型、5.4 GB 温柔声库，另需 Python 推理依赖；完成后关闭直播设置，重新启动软件。等「自动回复」「温柔声线」都就绪后，在「互动调试」发条测试弹幕。
+3. 在抖音直播伴侣的**竖屏**画布，选择 **添加素材 → [窗口捕获](https://streamingtool.douyin.com/docs/guide_window) → 【大肥鱼】**。不要采集整块屏幕、设置窗口或读弹幕的 Edge / Chrome。保持舞台打开且不最小化。采集画面模糊时，可在设置选择「1080 × 1920」；超出显示器时点「适应屏幕」恢复。
+4. **画面和声音分别确认**：发一条试播弹幕，看直播伴侣的音量条并听一次本地回放；若有回声，去掉重复的桌面或应用音频。正式开播由你在直播伴侣完成；直播间号可在设置记住，不会自动连接。
+
+只想收起舞台时，点设置里的 **【关闭大肥鱼】**；设置会保留，随时可以再显示舞台。**关闭直播设置会一并关闭舞台并退出软件。**数据目录可在设置中查看。开发者从源码构建：安装 [Tauri Windows 构建依赖](https://v2.tauri.app/start/prerequisites/)、64 位 Node 22.17+ 和 Rust MSVC 后执行 `npm ci`、`npm run desktop:build`，安装包位于 `dist/`。
+
+### 选择回复模型
+
+「直播设置 → 对话模型」默认使用本机 Qwen。使用兼容 API 时，填写服务的基础地址和密钥，点「获取模型 ID」，选择要用的模型，也可以手填 ID。测试连接会让所选模型回答一条短消息，不会上舞台；测试通过后再保存。之后的弹幕发给所选服务生成回复，温柔声线仍在本机合成。切回本机模型即可恢复离线回答。密钥保存在本机应用数据目录，不会在设置中回显；请勿分享其中的 `model-settings.json`。
+
+## macOS 浏览器版试播
 
 准备一台 Apple Silicon Mac，安装 Node.js 22.17 或更高版本、Python 3.11 或 3.12，以及 Google Chrome。在项目目录执行：
 
 ```sh
 npm ci
 npm run setup
-npm start
+npm run main
 ```
+
+开发时将 `npm run main` 换成 `npm run dev`，修改服务端代码后会自动重启。
 
 首次安装要联网下载角色动画、对话模型（约 1.12 GB）和温柔声库（约 5.4 GB），并在本机生成高清动画。安装完成后，本机试播不需要联网或 API Key。
 
 1. 打开[导播台](http://127.0.0.1:17871/studio)，等播音就绪。这里的舞台预览是静音的。
 2. 打开[有声舞台](http://127.0.0.1:17871/stage)。浏览器提示时点「开启播音」；也可以另开终端运行 `npm run studio`，它打开的是**有声舞台窗口**。
-3. 在导播台输入昵称和一条试播弹幕，点击发送。大肥鱼会根据内容回答；声音整句合成后开始播放，气泡逐字显示。试播弹幕只在本机出现。
+3. 在导播台输入昵称和一条试播弹幕，点击发送。大肥鱼会根据内容回答；声音整句合成后开始播放，气泡逐字显示。调试弹幕不会发到抖音。
 
 ## 接入抖音
 
@@ -38,8 +53,8 @@ npm start
 
 ## 角色、声音与许可
 
-- **角色：**[yanzwzz 的工位鲸鱼娘](https://github.com/yanzwzz/dsh-whale-girl-pet/tree/53e9ab8e2c779f4c0feb902cfa940c098c83d228)。安装脚本用 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/blob/master/docs/anime_video_model.md) 将原始 360 × 360 动画生成 1080 × 1080 透明素材；直播时不用运行超分模型。
-- **声音：**[Esmerubphire 的 FeiyuVoice-CosyVoice3](https://huggingface.co/Esmerubphire/FeiyuVoice-CosyVoice3)，使用温柔版 C3 和 N10 参考音，原音素材来自星落落_oi。本地对话使用 Qwen2.5。只需重装声音时运行 `npm run setup:voice`；需要 CPU 合成时用 `FISH_VOICE_DEVICE=cpu npm start`。
+- **角色：**[yanzwzz 的工位鲸鱼娘](https://github.com/yanzwzz/dsh-whale-girl-pet/tree/53e9ab8e2c779f4c0feb902cfa940c098c83d228)。安装脚本用 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/blob/master/docs/anime_video_model.md) 将原始 360 × 360 动画生成 1080 × 1080 透明素材；舞台直接使用随附的两张高清透明姿势图来驱动动作，直播时不用解码透明视频或运行超分模型。
+- **声音：**[Esmerubphire 的 FeiyuVoice-CosyVoice3](https://huggingface.co/Esmerubphire/FeiyuVoice-CosyVoice3)，使用温柔版 C3 和 N10 参考音，原音素材来自星落落_oi。本地对话使用 Qwen2.5。只需重装声音时运行 `npm run setup:voice`；需要 CPU 合成时用 `FISH_VOICE_DEVICE=cpu npm run main`。
 - **旧版角色：**运行 `npm run setup:classic` 后打开[旧版舞台](http://127.0.0.1:17871/stage?skin=classic)。建模来自[狐宫静](https://www.bilibili.com/video/BV1yvaT65EGk/)，使用前阅读[素材原始说明](https://github.com/Alps-Link/deepseek-whale-Desktop-pet/blob/ab170927c3ec66310c52240b301928fdb111af06/LICENSE-Live2D.txt)；Cubism Core 属于 Live2D Inc.
 - 项目代码使用 [MIT 许可](LICENSE)。模型与声库在安装时单独下载；代码许可不授予角色或声音的商用权。
 

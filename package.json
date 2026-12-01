@@ -4,14 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "main": "node server.mjs",
     "setup:actor": "python3 scripts/setup_work_whale.py",
     "setup:actor:hd": ".runtime/feiyu-env/bin/python scripts/enhance_work_whale.py",
     "setup:classic": "python3 scripts/skin.py",
     "setup": "npm run setup:actor && node scripts/model.mjs && npm run setup:voice && npm run setup:actor:hd",
     "studio": "node scripts/open.mjs",
     "test:live": "node tests/live.mjs",
-    "setup:voice": "python3 scripts/setup_gentle.py"
+    "setup:voice": "python3 scripts/setup_gentle.py",
+    "desktop:prepare": "node scripts/desktop-prepare.mjs",
+    "desktop:build": "node scripts/desktop-build.mjs"
   },
   "engines": {
     "node": ">=22.17"
@@ -21,5 +24,8 @@
     "pixi-live2d-display": "0.4.0",
     "pixi.js": "6.5.10",
     "playwright-core": "1.65.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
   }
 }

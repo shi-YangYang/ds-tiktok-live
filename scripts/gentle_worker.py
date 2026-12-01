@@ -1,7 +1,7 @@
-"""Native Mac worker for the publisher's exact C3 checkpoint and N10 zero-shot recipe."""
+"""Local worker for the publisher's exact C3 checkpoint and N10 zero-shot recipe."""
 from pathlib import Path
 import contextlib, gc, hashlib, json, logging, os, re, sys, time, traceback
-ROOT=Path(__file__).resolve().parents[1];RUNTIME=ROOT/'.runtime';PACK=RUNTIME/'feiyu-gentle';SRC=RUNTIME/'feiyu-engine'/'CosyVoice'
+ROOT=Path(__file__).resolve().parents[1];RUNTIME=Path(os.environ.get('FISH_RUNTIME') or ROOT/'.runtime');PACK=RUNTIME/'feiyu-gentle';SRC=RUNTIME/'feiyu-engine'/'CosyVoice'
 OUT=RUNTIME/'gentle-audio';OUT.mkdir(exist_ok=True);wire=sys.stdout
 def event(obj):
  print('WHALE '+json.dumps(obj,ensure_ascii=False),file=wire,flush=True)
@@ -12,6 +12,7 @@ def sha(p):
  return h.hexdigest()
 def main():
  os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',TOKENIZERS_PARALLELISM='false',OMP_NUM_THREADS='4',MPLCONFIGDIR=str(RUNTIME/'feiyu-engine'/'mpl'),NUMBA_CACHE_DIR=str(RUNTIME/'feiyu-engine'/'numba'))
+ if os.environ.get('FISH_VOICE_DEVICE')=='cpu':os.environ['CUDA_VISIBLE_DEVICES']='-1'
  package=json.loads((PACK/'manifest.json').read_text(encoding='utf-8-sig'))
  g=package['styles']['gentle'];opts=package['inference']
  if g['candidate']!='C3' or g['llm_checkpoint']!=package['base_model_dir']+'/llm.pt' or g['reference_audio']!='references/gentle_N10.wav':raise ValueError('发行包没有匹配的 C3/N10 配方')

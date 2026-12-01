@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -19,12 +19,28 @@ export function wavDuration(buf) {
 const N10='d6f6365b66bc14f26def0f281beb2bd1db6392b76150b990603d04e34e364356';
 const C3='69f43bd545131c30e98947fb360ea8b4dc9916d8e83dded7757c7ea4f5a24970';
 function validated(v){return v?.style==='gentle'&&v.candidate==='C3'&&v.referenceSha256===N10&&v.checkpointSha256===C3&&v.sampleRate===24000;}
+const bundled=process.platform==='win32'&&process.env.FISH_DESKTOP==='1';
+const voiceEnv=runtime=>join(runtime,bundled?'feiyu-desktop-env':'feiyu-env');
+const voicePython=runtime=>join(voiceEnv(runtime),process.platform==='win32'?'Scripts/python.exe':'bin/python');
+export function voiceEnvReady(base,runtime){
+  if(!existsSync(voicePython(runtime)))return false;
+  if(!bundled)return true;
+  try{
+    const home=realpathSync.native(join(base,'python')),stamp=JSON.parse(readFileSync(join(voiceEnv(runtime),'.whale-python.json'),'utf8'));
+    const revision=readFileSync(join(home,'runtime-id.txt'),'ascii').trim();
+    return existsSync(join(home,'python.exe'))&&/^[0-9a-f]{64}$/.test(revision)&&stamp.home.toLowerCase()===home.toLowerCase()&&stamp.revision===revision;
+  }catch{return false;}
+}
 export function makeGentleVoice(base,runtime,changed){
   let child,boot,phase='idle',problem='',meta=null;const jobs=new Map();
   function warm(){
     if(child&&phase==='ready')return Promise.resolve(meta);if(boot)return boot;
+    if(bundled&&!voiceEnvReady(base,runtime)){
+      phase='error';problem='请在「直播设置」点「准备直播资源」，让内置运行环境载入温柔声库。';changed();return Promise.reject(Error(problem));
+    }
     phase='loading';problem='';changed();
-    const proc=spawn(join(runtime,'feiyu-env/bin/python'),['-u',join(base,'scripts/gentle_worker.py')],{cwd:base,stdio:['pipe','pipe','pipe']});
+    const proc=spawn(voicePython(runtime),['-u',join(base,'scripts/gentle_worker.py')],{
+      cwd:base,env:{...process.env,...(bundled?{PYTHONHOME:'',PYTHONPATH:'',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'}:{}),FISH_RUNTIME:runtime,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8'},windowsHide:true,stdio:['pipe','pipe','pipe']});
     child=proc;const log=createWriteStream(join(runtime,'gentle-worker.log'),{flags:'a'});proc.stderr.pipe(log);proc.stdin.on('error',()=>{});
     const promise=new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{die('C3 启动超时');proc.kill('SIGKILL');},240000);
@@ -32,7 +48,7 @@ export function makeGentleVoice(base,runtime,changed){
         if(child!==proc)return;child=null;boot=null;phase='error';meta=null;problem=message;clearTimeout(timer);
         for(const x of jobs.values())x.reject(Error(message));jobs.clear();reject(Error(message));changed();
       }
-      proc.once('error',e=>die(e.code==='ENOENT'?'请先运行 npm run setup:voice 安装温柔声库':e.message));
+      proc.once('error',e=>die(e.code==='ENOENT'?(process.env.FISH_DESKTOP==='1'?'尚未安装温柔 C3 运行环境，请查看设置窗口的首次准备说明':'请先运行 npm run setup:voice 安装温柔声库'):e.message));
       proc.once('exit',(code,sig)=>{die('C3 进程退出：'+(sig||code));});
       const lines=createInterface({input:proc.stdout});
       lines.on('line',line=>{

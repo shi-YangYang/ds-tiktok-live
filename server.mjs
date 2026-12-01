@@ -1,20 +1,35 @@
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { join, basename } from 'node:path';
-import { readFile, mkdir } from 'node:fs/promises';
+import { join, basename, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { readFile, mkdir, stat, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { makeBrain } from './src/brain.mjs';
-import { makeRoom,roomURL } from './src/room.mjs';
+import { makeConfiguredBrain } from './src/model-settings.mjs';
+import { makeRoom,roomURL,findBrowser } from './src/room.mjs';
 import { makeShift } from './src/shift.mjs';
 import { makeGiftQueue } from './src/gift-queue.mjs';
 import { makeGiftRules } from './src/gift-rules.mjs';
 import { makeCommentQueue } from './src/comment-queue.mjs';
-import { makeGentleVoice } from './src/voice.mjs';
+import { makeGentleVoice,voiceEnvReady } from './src/voice.mjs';
 const base=fileURLToPath(new URL('./',import.meta.url));
-const runtime=join(base,'.runtime');await mkdir(runtime,{recursive:true});
-const port=Number(process.env.FISH_PORT||17871), origin='http://127.0.0.1:'+port;
-const brain=makeBrain(process.env.FISH_MODEL||join(runtime,'models/qwen.gguf'));
+const runtime=resolve(process.env.FISH_RUNTIME||join(base,'.runtime'));await mkdir(runtime,{recursive:true});
+const desktop=process.env.FISH_DESKTOP==='1',listenPort=Number(process.env.FISH_PORT||17871);
+let port,origin;
+const savedRoom=join(runtime,'remembered-room.json');
+async function roomPreference(){
+  try{const {url}=JSON.parse(await readFile(savedRoom,'utf8'));return {url:url?roomURL(url):''};}
+  catch(e){if(e.code&&e.code!=='ENOENT')throw e;return {url:''};}
+}
+async function saveRoomPreference(input){
+  if(typeof input!=='string')throw Error('房间号或地址须为文字，留空可清除');
+  const value={url:input.trim()?roomURL(input):''},temp=savedRoom+'.'+randomUUID()+'.tmp';
+  try{await writeFile(temp,JSON.stringify(value),{mode:0o600});await rename(temp,savedRoom);}finally{await rm(temp,{force:true});}
+  return value;
+}
+const modelPath=process.env.FISH_MODEL||join(runtime,'models/qwen.gguf');
+const brain=makeConfiguredBrain(join(runtime,'model-settings.json'),makeBrain(modelPath));
 const voice=makeGentleVoice(base,runtime,broadcast);
 const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
 const listeners=new Set(), audio=new Map(), queue=makeCommentQueue(), gifts=makeGiftQueue();
@@ -78,11 +93,27 @@ async function run(){
 }
 const skinManifest=JSON.parse(await readFile(join(base,'scripts/skin-sources.json'),'utf8'));
 const staticAssets=new Map(Object.keys(skinManifest).map(p=>{const name=p.replace('live2d_viewer/forms/small/','');return ['/skin/'+name,join(runtime,'skin',name)];}));
-for(const [url,local] of Object.entries({'/vendor/cubism.js':'.runtime/skin/live2dcubismcore.min.js','/vendor/pixi.js':'node_modules/pixi.js/dist/browser/pixi.min.js','/vendor/avatar.js':'node_modules/pixi-live2d-display/dist/cubism4.min.js','/assets/studio.webp':'public/assets/studio.webp'}))staticAssets.set(url,join(base,local));
-// Serve only the three pinned local actor assets (no remote player or arbitrary file path).
-for(const name of ['work','look','laugh'])staticAssets.set('/work-whale/'+name+'.webm',join(runtime,'work-whale',name+'.webm'));
-const fileType=p=>p.endsWith('.webm')?'video/webm':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.png')?'image/png':p.endsWith('.webp')?'image/webp':'application/octet-stream';
+staticAssets.set('/assets/deepseek.svg',join(base,'public','assets','deepseek.svg'));
+staticAssets.set('/vendor/cubism.js',join(runtime,'skin/live2dcubismcore.min.js'));
+for(const [url,local] of Object.entries({'/vendor/pixi.js':'node_modules/pixi.js/dist/browser/pixi.min.js','/vendor/avatar.js':'node_modules/pixi-live2d-display/dist/cubism4.min.js','/assets/studio.webp':'public/assets/studio.webp'}))staticAssets.set(url,join(base,local));
+// The stage uses baked RGBA poses; retain the optional source clip URLs for compatibility.
+const poseFiles=['seat.png','joy.png'].map(n=>join(base,'public','assets','work-whale',n));
+for(const file of poseFiles)staticAssets.set('/assets/work-whale/'+basename(file),file);
+const actorFiles=['work','look','laugh'].map(n=>n+'.webm');
+const actorURLs=new Map(actorFiles.map(file=>['/work-whale/'+file,file]));
+function actorDir(){
+  return [join(runtime,'work-whale'),process.env.FISH_ACTOR_DIR].find(dir=>dir&&actorFiles.every(n=>existsSync(join(dir,n))));
+}
+const weightFiles=Object.entries(JSON.parse(await readFile(join(base,'scripts/gentle-sources.json'),'utf8')));
+async function desktopStatus(){
+  const sizes=await Promise.all(weightFiles.map(async([n,{bytes}])=>(await stat(join(runtime,'feiyu-gentle',n)).catch(()=>null))?.size===bytes));
+  const m=await stat(modelPath).catch(()=>null);
+  return {desktop,runtime,modelMode:brain.settings().mode,actor:poseFiles.every(f=>existsSync(f)),browser:existsSync(findBrowser()),model:!!m?.isFile()&&(process.env.FISH_MODEL?m.size>0:m.size===1117320736),
+    voiceInstalled:voiceEnvReady(base,runtime)&&existsSync(join(runtime,'feiyu-engine/CosyVoice/cosyvoice/cli/cosyvoice.py'))&&sizes.every(Boolean)};
+}
+const fileType=p=>p.endsWith('.svg')?'image/svg+xml':p.endsWith('.webm')?'video/webm':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.png')?'image/png':p.endsWith('.webp')?'image/webp':'application/octet-stream';
 const files={'/work-whale.js':['work-whale.js','text/javascript'],'/avatar.js':['avatar.js','text/javascript'],'/':['stage.html','text/html'],'/stage':['stage.html','text/html'],'/studio':['studio.html','text/html'],'/stage.js':['stage.js','text/javascript'],'/art.js':['art.js','text/javascript'],'/studio.js':['studio.js','text/javascript'],'/studio.css':['studio.css','text/css']};
+files['/settings']=files['/studio'];
 async function body(req,limit){let size=0,parts=[];for await(const c of req){size+=c.length;if(size>limit)throw Error('输入过长');parts.push(c);}return JSON.parse(Buffer.concat(parts).toString()||'{}');}
 const server=http.createServer(async(req,res)=>{
   const json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(v));};
@@ -99,22 +130,37 @@ const server=http.createServer(async(req,res)=>{
         if(stages.delete(res)&&!stages.size){ shiftState();shift.save();broadcast(); }
       });return;
     }
+    if(req.method==='GET' && path==='/api/model-settings')return json(brain.settings());
     if(req.method==='GET' && path==='/api/gift-rules')return json({rules:rules.list()});
     if(req.method==='GET' && path==='/api/state')return json(state());
+    if(req.method==='GET' && path==='/api/desktop-status')return json(await desktopStatus());
+    if(desktop && req.method==='GET' && path==='/api/desktop-room')return json(await roomPreference());
     if(req.method==='GET' && path.startsWith('/audio/')){
       const b=audio.get(basename(path,'.wav'));
       if(!b)return json({error:'这段音频已过期'},404);
       res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':b.length,'Cache-Control':'private, max-age=60'});res.end(b);return;
     }
-    if(req.method==='GET' && staticAssets.has(decodeURIComponent(path))){
-      const target=staticAssets.get(decodeURIComponent(path));const b=await readFile(target);res.writeHead(200,{'Content-Type':fileType(target),'X-Content-Type-Options':'nosniff','Cache-Control':'private, max-age=60'});res.end(b);return;
+    if(req.method==='GET' && (staticAssets.has(decodeURIComponent(path))||actorURLs.has(path))){
+      const actor=actorURLs.get(path),dir=actor&&actorDir();
+      if(actor&&!dir)return json({error:'请先准备工位角色素材'},404);
+      const target=actor?join(dir,actor):staticAssets.get(decodeURIComponent(path));const b=await readFile(target);res.writeHead(200,{'Content-Type':fileType(target),'X-Content-Type-Options':'nosniff','Cache-Control':'private, max-age=60'});res.end(b);return;
     }
     if(req.method==='GET'&&Object.hasOwn(files,path)){
       const [name,mime]=files[path];const b=await readFile(join(base,'public',name));res.writeHead(200,{'Content-Type':mime+'; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(b);return;
     }
     if(req.method==='POST'){
       if((req.headers.origin && req.headers.origin!=='http://'+req.headers.host)||req.headers['sec-fetch-site']==='cross-site'||!/^application\/json\b/.test(req.headers['content-type']||''))return json({error:'只接受本机控制台'},403);
-      const data=await body(req,path==='/api/gift-rules'?32768:8192);
+      // Keep malformed input (including any partial key) out of parser error messages.
+      const data=await body(req,path==='/api/gift-rules'?32768:8192).catch(()=>{throw Error('输入格式不正确或内容过长');});
+      if(path==='/api/model-settings'){
+        const previous=brain.state.error,settings=brain.save(data);
+        if(previous && problem===previous)problem='';
+        if(settings.mode==='local')brain.ready().catch(()=>{}).finally(broadcast);
+        broadcast();return json(settings);
+      }
+      if(path==='/api/model-settings/models')return json(await brain.list(data));
+      if(path==='/api/model-settings/test'){try{return json(await brain.test(data));}finally{broadcast();}}
+      if(desktop && path==='/api/desktop-room')return json(await saveRoomPreference(data.url));
       if(path==='/api/gift-rules'){
         const saved=rules.replace(data.rules);
         broadcast();return json({rules:saved});
@@ -133,10 +179,12 @@ const server=http.createServer(async(req,res)=>{
     json({error:'没有这个页面'},404);
   }catch(e){json({error:String(e.message).split('\n')[0]},400);}
 });
-server.listen(port,'127.0.0.1',()=>{
+server.listen(listenPort,'127.0.0.1',()=>{
+  port=server.address().port;origin='http://127.0.0.1:'+port;
+  if(desktop)console.log('FISH_READY '+origin);
   console.log('海底电台 '+origin+'   控制台 '+origin+'/studio');
   voice.warm().catch(e=>console.error('温柔声线：'+e.message)).finally(broadcast);
-  brain.ready().catch(e=>{problem=e.message;}).finally(broadcast);
+  brain.ready().catch(()=>{/* brain.state carries the diagnostic */}).finally(broadcast);
 });
 // Only a stage subscription starts the shared clock; REST reads or a control-only client do not.
 const heartbeat=setInterval(()=>{const expired=queue.expire();if(stages.size||expired)broadcast();},1000);heartbeat.unref();
@@ -146,3 +194,4 @@ async function shutdown(){
   stages.clear();shiftState();shift.save();voice.close();await room.disconnect().catch(()=>{});process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
+if(desktop){process.stdin.once('end',shutdown);process.stdin.resume();}

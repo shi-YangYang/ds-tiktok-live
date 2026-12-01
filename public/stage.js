@@ -1,11 +1,14 @@
 import {createArt,giftActionLabels} from './art.js';
 const canvas=document.querySelector('#scene'), draw=createArt(canvas), button=document.querySelector('#unlock');
-const monitor=new URLSearchParams(location.search).has('monitor');
+const stageArgs=new URLSearchParams(location.search), monitor=stageArgs.has('monitor');
+const nativeStage=!monitor && stageArgs.get('capture')==='window' && window.__FISH_NATIVE_STAGE__===true;
+const settingsLink=document.querySelector('#open-settings');
+settingsLink.hidden=!nativeStage;
 const ac=new AudioContext(), analyser=ac.createAnalyser(), master=ac.createGain();
 analyser.fftSize=512;master.gain.value=monitor?0:1;analyser.connect(master);master.connect(ac.destination);
 let tap; export function programAudio(){ if(!tap){tap=ac.createMediaStreamDestination();analyser.connect(tap);}return tap.stream.getAudioTracks()[0].clone();}
 const samples=new Uint8Array(analyser.fftSize);
-let state={room:{phase:'local'}}, connection='opening', token=null, src=null, pcm=null, playingID=null, envelope=0, lastFrame=-Infinity, lastAria='';
+let state={room:{phase:'local'}}, token=null, src=null, pcm=null, playingID=null, envelope=0, lastFrame=-Infinity, lastAria='';
 let cues=[],audioZero=0,announced=null;
 // Build the caption clock once from the already decoded, complete WAV. Its
 // silent lead-in and pauses do not spend characters. This is not streaming TTS.
@@ -83,7 +86,8 @@ function syncWaiting(items){
   }));
 }
 async function receive(s){
-  state=s;connection='connected';syncWaiting([...(s.gift?.waiting||[]),...(s.waiting||[])]);
+  state=s;syncWaiting([...(s.gift?.waiting||[]),...(s.waiting||[])]);
+  if(nativeStage)settingsLink.toggleAttribute('data-live',s.room.phase==='watching');
   syncGiftGuide(s.gift?.guide||[]);
   if(s.shift){
     const sh=s.shift;
@@ -99,7 +103,7 @@ async function receive(s){
     if(token!==turn.id)return;pcm=buffer;cues=captionTrack(turn.answer,buffer);start(turn);
   }catch(e){if(token===turn.id){canvas.dataset.audioError=String(e.message);if(!monitor){button.textContent='重新连接播音';button.hidden=false;button.onclick=()=>location.reload();}}}
 }
-const sse=new EventSource('/events?stage=1');sse.onmessage=e=>{void receive(JSON.parse(e.data));};sse.onerror=()=>{connection='disconnected';syncWaiting([]);};
+const sse=new EventSource('/events?stage=1');sse.onmessage=e=>{void receive(JSON.parse(e.data));};sse.onerror=()=>syncWaiting([]);
 function sampleAmp(turn,now){
   if(!turn||!pcm||now<turn.startAt||now>=turn.startAt+turn.duration)return 0;
   let rms=0;
@@ -111,7 +115,6 @@ function frame(ts){
   requestAnimationFrame(frame);if(ts-lastFrame<1000/30-.8)return;lastFrame=ts;
   const now=Date.now(),turn=state.turn, inTime=!!turn&&now>=turn.startAt&&now<turn.startAt+turn.duration;
   const speaking=!!(inTime && (monitor?!!pcm:playingID===turn.id&&ac.state==='running'));
-  const phase=connection==='connected'?state.room.phase:connection==='disconnected'?'reconnecting':'connecting';
   const queued=turn&&now<turn.startAt?{kind:turn.kind,user:turn.user,text:turn.question}:null;
   const display=queued?state.last:(turn||state.last);
   const working=queued||state.working;
@@ -126,14 +129,14 @@ function frame(ts){
   const isGift=(working||display)?.kind==='gift';
   const currentStatus=working?'【准备中】':inTime?(isGift?'【答谢中】':'【回答中】'):display&&chatOpacity>0?(isGift?'【已答谢】':'【已回答】'):'';
   const giftAct=inTime&&turn.kind==='gift'?{action:turn.action,user:turn.user,gift:turn.gift,startedAt:turn.startAt,endsAt:turn.startAt+turn.duration}:null;
-  const view={phase,display,speaking,working,caption,shift:state.shift,chatOpacity,waiting,currentStatus,giftAct,giftGuide};
+  const view={display,speaking,working,caption,shift:state.shift,chatOpacity,waiting,currentStatus,giftAct,giftGuide};
   if(statusNode.textContent!==currentStatus)statusNode.textContent=currentStatus;
   const a=sampleAmp(turn,now);envelope=a>envelope?a:envelope*.67;
   const id=speaking?turn.id:'';if(canvas.dataset.playing!==id)canvas.dataset.playing=id;
   canvas.dataset.amplitude=envelope.toFixed(3);
   const who=working?.text||display?.question||'';
   const answer=caption;
-  const sig=[phase,who,answer].join('|');if(sig!==lastAria){lastAria=sig;document.querySelector('#mode').textContent=phase==='connecting'?'正在连接':phase==='reconnecting'?'重新连接中':state.room.detail;
+  const sig=[who,answer].join('|');if(sig!==lastAria){lastAria=sig;
     document.querySelector('#question').textContent=who;document.querySelector('#answer').textContent=answer;}
   // Do not ask screen readers to announce every growing prefix.
   if(queued||working){if(announced!==null){announced=null;document.querySelector('#utterance').textContent='';}}
@@ -141,3 +144,8 @@ function frame(ts){
   draw(view,ts/1000,envelope);
 }
 requestAnimationFrame(frame);
+// A window capture carries the whole client rectangle, including its corners.
+if (stageArgs.get('capture') === 'window') {
+  document.documentElement.classList.add('window-capture');
+  document.title = '【大肥鱼】';
+}

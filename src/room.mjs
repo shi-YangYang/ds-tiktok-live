@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core';
 import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 export function roomURL(value) {
   const v=String(value||'').trim();
@@ -115,7 +116,15 @@ export function observeChat() {
   mo.observe(document.documentElement,{subtree:true,childList:true,characterData:true});
   setInterval(()=>{poll();scanGifts();},1000); // Also catch CSS-only gift entrance animations.
 }
-export const chromePath=process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+export function findBrowser(){
+  if(process.env.CHROME_PATH)return process.env.CHROME_PATH;
+  if(process.platform!=='win32')return '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  const roots=[process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.LOCALAPPDATA].filter(Boolean);
+  for(const relative of ['Microsoft/Edge/Application/msedge.exe','Google/Chrome/Application/chrome.exe'])
+    for(const root of roots){const path=join(root,relative);if(existsSync(path))return path;}
+  return '';
+}
+export const chromePath=findBrowser();
 export function makeRoom(runtime,emit,onChat,onGift) {
   let ctx,serial=0,info={phase:'local',url:'',received:0,detail:'本地试播'}, changing=false;
   const set=(patch)=>{info={...info,...patch};emit();};
@@ -129,7 +138,9 @@ export function makeRoom(runtime,emit,onChat,onGift) {
     try {
       await disconnect();const my=serial;
       set({phase:'opening',url,received:0,detail:'正在打开抖音直播间'});
-      ctx=await chromium.launchPersistentContext(join(runtime,'room-profile'),{executablePath:chromePath,headless:false,viewport:{width:1180,height:800},args:['--mute-audio','--no-first-run']});
+      const executablePath=findBrowser();
+      if(!executablePath||!existsSync(executablePath))throw Error('未找到弹幕浏览器，请安装 Microsoft Edge（Windows）或 Google Chrome，或设置 CHROME_PATH');
+      ctx=await chromium.launchPersistentContext(join(runtime,'room-profile'),{executablePath,headless:false,viewport:{width:1180,height:800},args:['--mute-audio','--no-first-run']});
       const c=ctx,page=c.pages()[0] || await c.newPage();
       const matches=(u)=>{try{return roomURL(u)===url;}catch{return false;}};
       c.on('close',()=>{if(my===serial)set({phase:'closed',detail:'弹幕窗口已关闭'});});

@@ -1,4 +1,4 @@
-// Desk actor: the three credited, locally installed yanzwzz animations. The
+// Desk actor: pose textures from the credited yanzwzz animations. The
 // laptop, sleeves and paws are one painting; no legacy hands are drawn on it.
 const N=360,scale=1.60,left=62,backEdge=635,top=backEdge-252*scale;
 const clamp=(x,l=0,h=1)=>Math.max(l,Math.min(h,x));
@@ -11,25 +11,13 @@ function surface(w=N,h=N,read=false,px=1){
   const v=document.createElement('canvas');v.width=w*px;v.height=h*px;
   const g=v.getContext('2d',{willReadFrequently:read});g.scale(px,px);return [v,g];
 }
-function until(v,event,action){
-  return new Promise((ok,bad)=>{
-    const clean=()=>{clearTimeout(timer);v.removeEventListener(event,done);v.removeEventListener('error',fail)};
-    const done=()=>{clean();ok()},fail=()=>{clean();bad(Error('工位素材解码失败：'+event))};
-    const timer=setTimeout(fail,9000);v.addEventListener(event,done);v.addEventListener('error',fail);action();
-  });
-}
-async function film(name){
-  const r=await fetch('/work-whale/'+name+'.webm?detail=cleanrim2');if(!r.ok)throw Error('工位素材未安装：'+name);
-  const url=URL.createObjectURL(await r.blob()),v=document.createElement('video');
-  v.playsInline=true;v.muted=true;v.defaultMuted=true;v.preload='auto';
-  try{await until(v,'loadeddata',()=>{v.src=url;v.load()});
-    if(![N,3*N].includes(v.videoWidth)||v.videoHeight!==v.videoWidth)throw Error('工位素材版本不符');
-    return {v,close(){v.pause();v.removeAttribute('src');v.load();URL.revokeObjectURL(url)}};
-  }catch(e){v.removeAttribute('src');URL.revokeObjectURL(url);throw e}
-}
-async function shot(v,time,px){
-  await until(v,'seeked',()=>{v.currentTime=time});
-  const [plate,g]=surface(N,N,true,px);g.drawImage(v,0,0,N,N);return plate;
+// Some WebViews decode VP9's RGB plane but drop its separate alpha plane
+// when drawing video to canvas. Read the same two poses from true RGBA textures.
+async function pose(name){
+  const image=new Image();image.src='/assets/work-whale/'+name+'.png';
+  try{await image.decode()}catch{throw Error('工位角色素材读取失败：'+name)}
+  if(image.naturalWidth!==3*N||image.naturalHeight!==3*N)throw Error('工位角色尺寸不符：'+name);
+  const [plate,g]=surface(N,N,true,3);g.drawImage(image,0,0,N,N);return plate;
 }
 // Build expression pieces from the chosen character, not vector emoji laid on
 // top of her eyes. Both expressions have the same seated head/shoulder anchor.
@@ -47,24 +35,6 @@ function faceParts(seat,joy,px){
   const contour=new Path2D('M2 3 Q7 3 10 3 Q20 4 26 1 Q30 0 31 4 Q32 14 26 20 Q22 25 15 24 Q7 24 5 17 Q2 12 2 3Z');
   m.clip(contour);m.drawImage(joy,153*px,142*px,34*px,26*px,0,0,34,26);m.restore();
   return {clean,mouth};
-}
-// The upstream chroma matte also knocks holes in the painted face. Restore the
-// solid interior (not the silhouette) so the aquarium frame cannot show through
-// her cheeks or bangs. Clear the small green remnant directly above the laptop.
-function restoreMatte(ctx){
-  const ox=66,oy=54,w=240,h=212,patch=ctx.getImageData(ox,oy,w,h),a=patch.data;
-  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
-    const alpha=a[i+3];if(alpha<8){a[i+3]=0;continue}
-    const X=x+ox,Y=y+oy;
-    if(X<149&&Y>185&&Y<219){
-      const r=a[i],g=a[i+1],b=a[i+2];
-      if(g>r+10&&b<g+13){a[i+3]=0;continue}
-    }
-    if(alpha===255)continue;
-    const q=((X-184)/61)**2+((Y-167)/49)**2;
-    a[i+3]=q<1.0&&alpha>16?255:Math.min(255,(alpha-7)*1.18);
-  }
-  ctx.putImageData(patch,ox,oy);
 }
 // Use a single seated painting throughout. Coordinates here and in the keyboard
 // clock stay in author units even when the decoded artwork is 3x larger.
@@ -370,13 +340,8 @@ function paintAt(c,plate){
   c.drawImage(plate,0,0,N,N);
 }
 export async function makeWorkWhale(){
-  const [look,laugh]=await Promise.all(['look','laugh'].map(film));
-  const px=Math.min(look.v.videoWidth,laugh.v.videoWidth)/N;
-  let seat,joy;
-  try{[seat,joy]=await Promise.all([shot(look.v,3.97,px),shot(laugh.v,4.82,px)])}
-  finally{look.close();laugh.close()}
+  const [seat,joy]=await Promise.all(['seat','joy'].map(pose)),px=seat.width/N;
   const face=faceParts(seat,joy,px);
-  if(px===1)restoreMatte(face.clean.getContext('2d'));
   const {head,body}=makeHeadLayers(face.clean,px),cover=makeLid(seat,px);
   const hand=buildHand(seat,px),drawEyes=makeEyes(face.clean,px);
   const [desk,base]=surface(N,N,false,px),[view,c]=surface(N,N,false,px);

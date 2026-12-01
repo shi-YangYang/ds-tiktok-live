@@ -449,17 +449,6 @@ function mug(c){
   shape(c,'M-6 14 Q-4 6 2 10 Q6 10 7 14 L11 11 Q11 16 7 17 Q4 20 -2 19 Q-6 18 -6 14Z','#7197c4');
   dot(c,-2.9,13.2,.6,'#263a64');c.restore();
 }
-const roomBadge={
-  local:['本地试播','#ddbf80'],watching:['弹幕已接入','#92dfbf'],
-  opening:['正在连接','#ddbf80'],waiting:['等待弹幕区','#ddbf80'],
-  connecting:['正在连接','#ddbf80'],reconnecting:['重新连接中','#ddbf80'],
-  closed:['弹幕窗口已关闭','#ffb3a2'],error:['接入失败','#ffb3a2']
-};
-function tail(c,x,y,size,color){
-  c.save();c.translate(x,y);c.scale(size/32,size/32);
-  shape(c,'M16 24 C15 20 12 18 8 17 C3 15 2 9 2 5 C9 5 14 8 16 13 C19 8 25 5 30 5 C30 11 27 16 22 18 C19 19 18 22 18 24 Q17 27 16 24 Z',color);
-  c.restore();
-}
 // The scene fills the embed; only the floating work card has a CSS-pixel margin.
 // The clock belongs to the server; drawing another preview must not earn a second wage.
 const cardHeight=110;
@@ -522,22 +511,24 @@ function makeGiftBoard(c){
   };
 }
 
-function header(c,s,w,radius,rig){
+function header(c,s,w,radius,rig,mark){
   const x=0,y=0,shift=s.shift;
   const off=shift?.mode==='break',accent=off?'#ffc182':'#90ead1',panel='#123349';
-  const [signalText,signal]=roomBadge[s.phase]||['等待接入','#ddbf80'];
   c.save();c.shadowColor='rgba(8,26,46,.38)';c.shadowBlur=9;c.shadowOffsetY=3;
   rounded(c,x,y,w,cardHeight,radius,panel);c.restore();
   rounded(c,x+.6,y+.6,w-1.2,cardHeight-1.2,Math.max(0,radius-.6),grad(c,x,y,x+w,y+cardHeight,[[0,'#143d52'],[.66,'#15334d'],[1,'#0e293d']]),'#84bdc8',1.2);
+  if(mark.complete && mark.naturalWidth){
+    rounded(c,x+10,3,25,23,6,'#eff6ff');
+    c.drawImage(mark,x+12,6.75,21,15.46);
+  }
   c.save();c.shadowColor='#092c4a';c.shadowBlur=6;
-  tail(c,x+10,3,23,'#e2fff0');
   txt(c,'摸鱼工位',x+39,22,22,'#fff8e9',760,serif);
   c.restore();
-  const meta='AI 虚拟主播 · '+signalText;
+  const meta='AI 虚拟主播';
   c.font='600 12px '+cn;
-  const mw=Math.ceil(c.measureText(meta).width)+25;
+  const mw=Math.ceil(c.measureText(meta).width)+17;
   rounded(c,x+133,5,mw,19,9.5,'rgba(6,30,47,.82)');
-  dot(c,x+142,14.3,2.4,signal);txt(c,meta,x+149,18.5,12,'#e1eee8',600);
+  txt(c,meta,x+141,18.5,12,'#e1eee8',600);
 
   const status=giftLabel[rig.giftBeat]||(shift||s.speaking||s.working?actLabel[rig.mode]:'正在入座');
   rounded(c,x+10,41,130,29,8,accent);
@@ -697,7 +688,8 @@ export function createArt(canvas){
   const c=canvas.getContext('2d',{alpha:false});
   const back=document.createElement('canvas'),front=document.createElement('canvas');
   const b=back.getContext('2d',{alpha:false}),f=front.getContext('2d');
-  let avatar,issue='',loaded=false,illustration=null;
+  const mark=new Image();mark.src='/assets/deepseek.svg';
+  let avatar,loaded=false,illustration=null;
   let viewW=W,viewH=H,dx=0,dy=0,kx=2,ky=2,cardInset=10;
   const advance=openDesk(),drawGiftBoard=makeGiftBoard(c);
   function paintSet(){
@@ -732,7 +724,7 @@ export function createArt(canvas){
   pic.onerror=()=>{canvas.dataset.scene='failed';};pic.src='/assets/studio.webp';
   const actor=classic?classicAvatar():import('./work-whale.js').then(({makeWorkWhale})=>makeWorkWhale());
   actor.then(a=>{avatar=a;loaded=true;canvas.dataset.actor=classic?'small-cubism':'work-whale';canvas.dataset.model='ready';})
-    .catch(e=>{issue=e.message;canvas.dataset.model='error';console.error('工位角色：',e);});
+    .catch(e=>{canvas.dataset.model='error';console.error('工位角色：',e);});
   return (s,t,amp)=>{
     c.setTransform(1,0,0,1,0,0);c.drawImage(back,0,0);c.setTransform(kx,0,0,ky,dx*kx,dy*ky);c.lineJoin='round';c.lineCap='round';
     const rig=advance(t,s);
@@ -740,7 +732,6 @@ export function createArt(canvas){
       avatar.paint(c);canvas.dataset.lip=(amp*1.35).toFixed(3);}
     else if(loaded){avatar.draw(t,amp,rig);avatar.body(c);canvas.dataset.pose=avatar.mode;
       canvas.dataset.lip=avatar.mouth.toFixed(3);canvas.dataset.smile=avatar.smile.toFixed(3);}
-    else {rounded(c,202,437,310,47,14,'rgba(16,26,50,.68)');txt(c,issue?'角色素材未就绪':'大肥鱼正在入座…',357,466,14,'#eff5fc',620,cn,'center');}
     c.setTransform(1,0,0,1,0,0);c.drawImage(front,0,0);
     c.setTransform(kx,0,0,ky,dx*kx,dy*ky);atMonitor(c,classic,ctx=>terminal(ctx,rig,t));
     if(classic){keyboard(c,rig);if(loaded)avatar.hands(c,rig);}else if(loaded)avatar.foreground(c);
@@ -750,7 +741,7 @@ export function createArt(canvas){
     canvas.dataset.source=rig.files[rig.file]?.name||'';canvas.dataset.cursor=rig.row+':'+rig.col;
     c.setTransform(kx,0,0,ky,cardInset*kx,cardInset*ky);
     const cardWidth=viewW-2*cardInset;
-    s.review=rig.mode==='review';header(c,s,cardWidth,cardInset,rig);
+    s.review=rig.mode==='review';header(c,s,cardWidth,cardInset,rig,mark);
     conversation(c,s,cardWidth,cardHeight+cardInset);
   };
 }

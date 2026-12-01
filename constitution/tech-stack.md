@@ -10,3 +10,5 @@
 | `tests/live.mjs`、`preview/` | 前者使用房间 DOM 样本及真实本机回复、播音；后者存放展示素材，不是运行依赖。 |
 
 主要运行环境为 Apple Silicon Mac、Node.js 22.17+、Python 3.11/3.12 与 Chrome。服务直接运行，不需要前端打包。安装和运行命令以根 README、`package.json` 为准。没有配置全库 lint、独立 build 或远程部署命令。
+
+Windows x64 桌面版在 `src-tauri/`：Tauri/WebView2 用不同原生窗口显示同一个本机服务的舞台和设置。每次启动使用私有回环端口；角色、Node 服务与 Windows x64 私有 Python 随安装包提供，用户可写资源和模型在应用数据目录。源码构建用 `npm run desktop:build`，不会改变浏览器版的启动方式。

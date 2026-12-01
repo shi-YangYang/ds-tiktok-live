@@ -44,7 +44,7 @@ def configure(voice):
 
     encoder.forward_one_step = hidden_step
     if not metal:
-        return "PyTorch CPU · FP32", lambda: None
+        return ("PyTorch CUDA · FP32" if torch.cuda.is_available() else "PyTorch CPU · FP32"), lambda: None
 
     cfm = voice.model.flow.decoder
     estimator = cfm.estimator
