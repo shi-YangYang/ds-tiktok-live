@@ -6,16 +6,19 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { makeBrain } from './src/brain.mjs';
 import { makeRoom,roomURL } from './src/room.mjs';
+import { makeShift } from './src/shift.mjs';
 import { makeGentleVoice } from './src/voice.mjs';
 const base=fileURLToPath(new URL('./',import.meta.url));
 const runtime=join(base,'.runtime');await mkdir(runtime,{recursive:true});
 const port=Number(process.env.FISH_PORT||17871), origin='http://127.0.0.1:'+port;
 const brain=makeBrain(process.env.FISH_MODEL||join(runtime,'models/qwen.gguf'));
 const voice=makeGentleVoice(base,runtime,broadcast);
+const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
 const listeners=new Set(), audio=new Map(), seen=new Map(), queue=[];
 let active=null,last=null,working=null,busy=false,problem='',epoch=0;
 const counts={accepted:0,answered:0,skipped:0,failed:0};
-function state(){return {room:room.state,brain:brain.state,voice:voice.state,counts,pending:queue.length,working,turn:active,last,problem};}
+function shiftState(){return shift.update(stages.size>0 && !working && !active);}
+function state(){return {shift:shiftState(),room:room.state,brain:brain.state,voice:voice.state,counts,pending:queue.length,working,turn:active,last,problem};}
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
 const room=makeRoom(runtime,broadcast,enqueue);
 const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()].slice(0,n).join('');
@@ -66,8 +69,14 @@ const server=http.createServer(async(req,res)=>{
   try {
     const path=new URL(req.url,origin).pathname;
     if(req.method==='GET' && path==='/events'){
+      const isStage=new URL(req.url,origin).searchParams.get('stage')==='1';
+      if(isStage)stages.add(res);
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache',Connection:'keep-alive'});res.write('retry: 1200\ndata: '+JSON.stringify(state())+'\n\n');
-      listeners.add(res);const ping=setInterval(()=>res.write(': keepalive\n\n'),15000);res.on('close',()=>{listeners.delete(res);clearInterval(ping);});return;
+      listeners.add(res);const ping=setInterval(()=>res.write(': keepalive\n\n'),15000);
+      res.on('close',()=>{
+        clearInterval(ping);listeners.delete(res);
+        if(stages.delete(res)&&!stages.size){ shiftState();shift.save();broadcast(); }
+      });return;
     }
     if(req.method==='GET' && path==='/api/state')return json(state());
     if(req.method==='GET' && path.startsWith('/audio/')){
@@ -99,4 +108,11 @@ server.listen(port,'127.0.0.1',()=>{
   voice.warm().catch(e=>console.error('温柔声线：'+e.message)).finally(broadcast);
   brain.ready().catch(e=>{problem=e.message;}).finally(broadcast);
 });
-process.on('SIGTERM',async()=>{voice.close();await room.disconnect().catch(()=>{});process.exit(0);});
+// Only a stage subscription starts the shared clock; REST reads or a control-only client do not.
+const heartbeat=setInterval(()=>{if(stages.size)broadcast();},1000);heartbeat.unref();
+let shuttingDown=false;
+async function shutdown(){
+  if(shuttingDown)return;shuttingDown=true;clearInterval(heartbeat);
+  stages.clear();shiftState();shift.save();voice.close();await room.disconnect().catch(()=>{});process.exit(0);
+}
+process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);

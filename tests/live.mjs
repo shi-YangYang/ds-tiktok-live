@@ -22,7 +22,7 @@ try{
     if(e.kind!=='chat')return;comments.push(e);
     const res=await fetch(base+'/api/trial',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(e)});assert(res.ok);
   });await room.evaluate(observeChat);await stage.bringToFront();
-  await stage.waitForFunction(()=>{const d=document.querySelector('canvas').dataset;return d.model==='ready' && d.actor==='work-whale' && d.scene==='ready' && d.pose==='work' && +d.typed>0;},null,{timeout:25000});
+  await stage.waitForFunction(()=>{const d=document.querySelector('canvas').dataset;return d.model==='ready' && d.actor==='work-whale' && d.scene==='ready' && d.pose==='work' && +d.typed>0 && d.shift==='focus' && +d.remainingSeconds>=9;},null,{timeout:35000});
   const editor=await stage.evaluate(async()=>{
     const {sourceBook,deskClock}=await import('/art.js');
     const files=sourceBook([{name:'a.js',text:'qwer tyuio p asdfg hjkl; zxcvb nm,. /\nconst example = "A rather long real source line to wrap, not replay.";'},

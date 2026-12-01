@@ -1,3 +1,40 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><title>大肥鱼的摸鱼工位 · 舞台</title>
-<style>*{box-sizing:border-box}html,body{margin:0;height:100%;background:#123d49;font-family:system-ui,sans-serif}main{height:100%;display:grid;place-items:center}figure{position:relative;margin:0;width:min(100vw,56.25vh);width:min(100vw,56.25dvh);aspect-ratio:9/16;overflow:hidden}canvas{display:block;width:100%;height:100%}#unlock{position:absolute;left:50%;bottom:3%;transform:translateX(-50%);white-space:nowrap;background:#fff8e9;color:#123d49;border:2px solid #194955;border-radius:4rem;padding:.7em 1.3em;font-weight:700;cursor:pointer;font-size:clamp(12px,2vh,18px)}[hidden]{display:none!important}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}</style>
-<main><figure><canvas id="scene" width="1080" height="1920" aria-label="蓝发鲸鱼娘坐在笔记本前敲键，抬头跟弹幕说话"></canvas><button id="unlock" hidden>开启播音 ♫</button><figcaption class="sr"><span id="mode"></span><span id="question"></span><span id="answer" aria-hidden="true"></span><span id="utterance" aria-live="polite" aria-atomic="true"></span></figcaption></figure></main><script type="module" src="/stage.js"></script></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>大肥鱼的摸鱼工位 · 舞台</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body, main, figure { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; }
+    :root { --card-margin: 10px; }
+    html, body { background: transparent; }
+    body { color: #fff9eb; font-family: "PingFang SC","Microsoft YaHei",sans-serif; }
+    figure { position: relative; overflow: hidden; border-radius: 12px; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #unlock { position: absolute; right: calc(var(--card-margin) + 5px); top: calc(var(--card-margin) + 2px); display: inline-flex; align-items: center; gap: .42em;
+      border: 1px solid #d6e6d5; border-radius: 2em; padding: .22em .72em;
+      white-space: nowrap; color: #11353a; background: #fff8e8; font: 650 clamp(10px,min(2.5vw,1.5vh),17px) "PingFang SC",sans-serif;
+      box-shadow: 0 2px 8px #06192155; cursor: pointer; }
+    #unlock::before { content: ""; position: absolute; inset: -6px -2px; border-radius: inherit; }
+    #unlock:hover { background: #d7f1e5; }
+    #unlock:focus-visible { outline: 3px solid #b3f1dc; outline-offset: 3px; }
+    #unlock svg { width: 1em; height: 1em; }
+    [hidden] { display: none !important; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <main><figure>
+    <canvas id="scene" width="1080" height="1920" aria-label="大肥鱼在工位敲代码、偷偷玩游戏，读到弹幕就抬头回答"></canvas>
+    <button type="button" id="unlock" hidden>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2 6h3l4-3v10l-4-3H2zM11 5.5a3.5 3.5 0 010 5M13 3a7 7 0 010 10" stroke-width="1.5"/>
+      </svg>开启播音
+    </button>
+    <figcaption class="sr"><span id="workSummary"></span><span id="mode"></span><span id="question"></span><span id="answer" aria-hidden="true"></span><span id="utterance" aria-live="polite" aria-atomic="true"></span></figcaption>
+  </figure></main>
+  <script type="module" src="/stage.js"></script>
+</body>
+</html>

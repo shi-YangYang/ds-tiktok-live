@@ -1,32 +1,42 @@
-# 大肥鱼娘的摸鱼工位
+# Big Fat Fish's Underwater Desk
 
-默认主播是 **yanzwzz 的工位鲸鱼娘**。她坐在笔记本后敲键，副屏逐字写代码；读弹幕时停手抬头，回答时会笑，嘴的开合跟随实际播音，气泡逐字显示同一句话。
+**English** · [简体中文](README.zh-CN.md)
 
-**在这台 Mac 上：** [看舞台](http://127.0.0.1:17871/stage) · [发试播弹幕 / 接直播间](http://127.0.0.1:17871/studio)。导播台预览默认静音；在有声舞台里听，需要时点一次「开启播音」。
+Big Fat Fish alternates between writing code and sneaking in a round of *Pearl Dive* on her second monitor. When a viewer sends a message, she pauses, looks up and answers in Mandarin. Captions follow her voice, then she picks up where she left off.
 
-### 启动
+![Two frames from the same broadcast: coding on the left, playing Pearl Dive on the right](preview/desk-shift.jpg)
 
-Apple Silicon Mac、Node.js 22.17+、Google Chrome、Python 3.11 或 3.12。首次在项目目录运行：
+**How does the pay meter work?** While a stage or its console preview is open, each second of focus earns one fictional fish coin toward a daily goal of 3,600. Breaks count as visits, not paid time; reading, speaking and closing all stages also pause earnings. All windows share the same tally. Reopening resumes the same day's shift, and the totals reset at local midnight. The coins have no monetary value.
+
+## Try it locally
+
+Use an Apple Silicon Mac with Node.js 22.17 or later, Python 3.11 or 3.12, and Google Chrome. From the project directory:
 
 ```sh
-npm ci && npm run setup
+npm ci
+npm run setup
 npm start
 ```
 
-另开终端运行 `npm run studio` 打开允许自动播音的舞台窗口。首次下载约 1.12 GB 的对话模型和 5.4 GB 的温柔声库，核对原作者 SHA-256。之后试播无需联网或 API Key。导播台显示「大肥鱼 · 温柔 C3 · 就绪」后即可试播。单独安装声音可运行 `npm run setup:voice`。
+The first setup downloads the character animations, the chat model (about 1.12 GB) and the voice pack (about 5.4 GB), then prepares the HD animation frames locally. After setup, rehearsals work offline without an API key.
 
-播音固定使用 [FeiyuVoice-CosyVoice3 温柔 C3](https://huggingface.co/Esmerubphire/FeiyuVoice-CosyVoice3) 的原始 LLM、N10 参考音及配套文本。Apple Silicon 默认用 Metal 合成，模型和 N10 特征常驻内存；跳过用不上的文本预测，只把声学模型里部分大矩阵降为半精度。仍用原语速和全部 10 步声学求解，不换系统女声。需要纯 CPU 时，用 `FISH_VOICE_DEVICE=cpu npm start`。声库 Esmerubphire，原始音频素材署名星落落_oi。
+1. Open the [operator console](http://127.0.0.1:17871/studio) and wait for the voice to be ready. The preview here is muted.
+2. Open the [stage with sound](http://127.0.0.1:17871/stage). Click **开启播音** if the browser asks you to enable audio. Alternatively, run `npm run studio` in a second terminal: this opens the **stage window**, not the console.
+3. Enter a nickname and a test message in the console, then send it. Big Fat Fish generates a reply, synthesizes the whole utterance and reveals the captions as she speaks. Rehearsal messages stay on your Mac.
 
-### 上抖音
+## Use it with Douyin
 
-1. 用直播伴侣或 OBS 采集**舞台画面与声音**。若有 OBS 推流权限，推荐用 1080×1920 的浏览器源，地址填上面的舞台网址，启用「通过 OBS 控制音频」，别再采同一份桌面声。用窗口采集时，单独选择舞台窗口，并采集其应用音频。播出时只留一个有声输出；导播页可常开。
-2. 在抖音端开播，再在导播台粘贴自己直播间的 `https://live.douyin.com/数字` 链接。专用 Chrome 窗口只读**这个房间网页上已经显示的文字弹幕**；若页面提示登录，请在这个窗口完成。不要关闭这个窗口。找到弹幕区后开始监听，只处理新出现的消息，昵称相同的不同来信仍可分别回答。
-3. 大肥鱼按到达顺序回答。不需要点选或逐条确认；最多暂存 20 条，拥挤时让旧消息过期，声音不叠播。断开房间即可回到本地试播；接入期间不混入模拟弹幕。
+- Capture the **stage**, not the console, in Douyin Live Companion or OBS. For an OBS browser source, use the stage URL and set it to **1080 × 1920**. If OBS captures audio from the source, don't capture that same sound through desktop audio.
+- Start your broadcast on Douyin, then enter your `https://live.douyin.com/<number>` URL or numeric room ID in the console. Keep the dedicated Chrome window open and sign in there if prompted.
+- Once connected, the app reads newly visible text messages from that room and answers in order, one voice at a time. It holds up to 20 pending messages and skips ones waiting longer than 90 seconds. Local test messages are disabled until you disconnect.
 
-导播台连接的是弹幕，不会替账号开播或推流。舞台一直标明「AI 虚拟主播」。本机试播不向抖音发送任何消息。
+The console connects to chat; it does not start a broadcast or send a video stream to Douyin.
 
-### 角色与场景
+## Credits and licensing
 
-工位形象与原动画来自 [yanzwzz/dsh-whale-girl-pet](https://github.com/yanzwzz/dsh-whale-girl-pet/tree/53e9ab8e2c779f4c0feb902cfa940c098c83d228)。本机下载「认真工作」「工作被打扰」「点击回应 - 开心跃动」；舞台保留原画的笔记本与袖口，并在坐姿上驱动按键、笑眼和音量口型。原动画是 360×360。首次安装用 [Real-ESRGAN 动画模型](https://github.com/xinntao/Real-ESRGAN/blob/master/docs/anime_video_model.md) 在本机逐帧生成三段 1080×1080 的透明动画；舞台以此分辨率合成眼睛、嘴和袖口，播出时无需运行超分模型。已有安装可单独运行 `npm run setup:actor:hd`，刷新舞台即可。原文件保留在本机，素材不打进源码包。代码许可不代替形象的商用授权。
+- **Character:** [Desk whale girl by yanzwzz](https://github.com/yanzwzz/dsh-whale-girl-pet/tree/53e9ab8e2c779f4c0feb902cfa940c098c83d228). Setup uses [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/blob/master/docs/anime_video_model.md) to turn the original 360 × 360 animations into transparent 1080 × 1080 assets. The upscaler does not run during a broadcast.
+- **Voice:** [FeiyuVoice-CosyVoice3 by Esmerubphire](https://huggingface.co/Esmerubphire/FeiyuVoice-CosyVoice3), using the gentle C3 voice and N10 reference. Original audio material: 星落落_oi. Qwen2.5 generates replies locally. To reinstall just the voice, run `npm run setup:voice`; for CPU synthesis, use `FISH_VOICE_DEVICE=cpu npm start`.
+- **Classic character:** Run `npm run setup:classic`, then open the [classic stage](http://127.0.0.1:17871/stage?skin=classic). The model is by [狐宫静](https://www.bilibili.com/video/BV1yvaT65EGk/); consult the [original asset terms](https://github.com/Alps-Link/deepseek-whale-Desktop-pet/blob/ab170927c3ec66310c52240b301928fdb111af06/LICENSE-Live2D.txt). Cubism Core belongs to Live2D Inc.
+- The code is [MIT licensed](LICENSE). Models and voice assets are downloaded separately; the code license does not grant commercial rights to the character or voice.
 
-旧版舞台：新安装先运行 `npm run setup:classic`，网址加 `?skin=classic`，或用 `?hat=1` 戴钢盆。旧版建模：[狐宫静「蓝色大肥鱼」原作展示](https://www.bilibili.com/video/BV1yvaT65EGk/)；角色本机单独下载，保留[素材包原始说明](https://github.com/Alps-Link/deepseek-whale-Desktop-pet/blob/ab170927c3ec66310c52240b301928fdb111af06/LICENSE-Live2D.txt)，按非商业范围试播，不随项目源码再分发。背景为专门生成的海底工位插画。Cubism Core 属于 Live2D Inc.
+[Contributor guide (Chinese)](AGENTS.md) · [Interface guidelines (Chinese)](web-design.md)

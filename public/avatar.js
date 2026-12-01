@@ -209,7 +209,7 @@ function installArmRig(P,model,limbs,seat,app){
 }
 // The desk clock still controls the hands. Its look-up/rest beats now read
 // as a grin and a happy exhale, not a plea and a sigh.
-const faceBeat={work:'type',peek:'beam',sigh:'afterglow',read:'listen',reply:'chat',review:'rest'};
+const faceBeat={work:'type',peek:'beam',sigh:'afterglow',read:'listen',reply:'chat',review:'rest',break:'sneak'};
 // eyelids L/R, gaze X/Y, head X/Y/Z, shoulders, mouth form, silent opening,
 // native smile-eye blend and cheek puff. All resting mouths turn up.
 const acting={
@@ -219,6 +219,7 @@ const acting={
   listen:    [.96,.94,-.58,.19,-10, 2,-4,-1,.91,.20,.51,.10],
   chat:      [.88,.91, .12,.16,  4, 4,-5,-1,.97,  0,.63,.13],
   rest:      [.91,.94,-.37,.03, -4, 2, 3, 1,.89,.19,.47,.11],
+  sneak:     [.84,.91,-.85,-.06,-12,1, 4, 0,.96,.18,.56,.14],
 };
 const smilePose=(pose,strength)=>{
   for(let i=0;i<pose.length;i++)pose[i]=mix(pose[i],acting.beam[i],strength);
@@ -305,7 +306,7 @@ export async function makeAvatar() {
   const model=await L.from('/skin/small.model3.json',{autoUpdate:false,autoInteract:false,motionPreload:'NONE'});app.stage.addChild(model);const whole=model.getLocalBounds();
   const sc=(side-12)/Math.max(whole.width,whole.height);model.scale.set(sc);model.position.set((side-whole.width*sc)/2-whole.x*sc,(side-whole.height*sc)/2-whole.y*sc);
   const im=model.internalModel,core=im.coreModel,set=(id,v)=>core.setParameterValueById(id,v);
-  const seat={x:-2,y:seatHeight,scale:.79},posture={type:.5,beam:-2.0,afterglow:.1,listen:-1.4,chat:-.6,rest:.5};
+  const seat={x:-2,y:seatHeight,scale:.79},posture={type:.5,beam:-2.0,afterglow:.1,listen:-1.4,chat:-.6,rest:.5,sneak:.3};
   const f=[...acting.type],paces=[14,14,14,13,6.2,6.1,5.8,4.9,12,11,12,5];
   let shape,blush;
   let age=0,sink=.5,a=0,t=null,hat=false,mode='type',beat='type',clock=0,blinkAge=2,nextBlink=2.7,blinks=0;
@@ -350,6 +351,8 @@ export async function makeAvatar() {
       const greet=pulse(age,.17,.22,.50,.36);smilePose(aim,greet);aim[2]+=.20*greet;
     }else if(beat==='chat'){
       const grin=pulse(age,.08,.24,.64,.41);smilePose(aim,grin);aim[5]-=2.9*pulse(age,.23,.21,.05,.32);
+    }else if(beat==='sneak'){
+      const check=pulse(age%4.8,2.95,.30,.30,.30);aim[2]+=.74*check;aim[3]+=.20*check;aim[4]+=6*check;
     }else if(beat==='rest'){
       // The source editor can legitimately reach EOF; that shouldn't freeze her face.
       smilePose(aim,pulse(age%9.4,4.2,.32,.96,.44));

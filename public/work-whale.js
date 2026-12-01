@@ -101,10 +101,10 @@ function spring(s,target,rate,dt){
 // Keep the lashes and cheeks registered to the rigid head. Only the iris area
 // looks toward the keys. A tiny atlas reconstructed from this very face avoids
 // a per-frame readback and lets the eyes lead the head when a comment arrives.
-function makeGaze(seat,px){
+function makeGaze(seat,px,shiftX=3.4,shiftY=2.2,steps=12){
   const x0=139,y0=164,W=84,H=31,w=W*px,h=H*px;
   const src=seat.getContext('2d').getImageData(x0*px,y0*px,w,h).data;
-  const frames=[null],steps=12;
+  const frames=[null];
   for(let i=1;i<=steps;i++){
     const [plate,c]=surface(W,H,false,px),out=c.createImageData(w,h),k=i/steps;
     for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
@@ -113,7 +113,7 @@ function makeGaze(seat,px){
       // Never displace the dark upper lash or the face silhouette.
       const a=oval(X,Y,center,179.7,13.3,11.9,.58)*rise(Y,168.7,172.5);
       if(a<=.001)continue;
-      const u=clamp(x+px*3.4*k*a,0,w-1.01),v=clamp(y-px*2.2*k*a,0,h-1.01);
+      const u=clamp(x+px*shiftX*k*a,0,w-1.01),v=clamp(y-px*shiftY*k*a,0,h-1.01);
       const U=u|0,V=v|0,fx=u-U,fy=v-V,p=(V*w+U)*4,to=(y*w+x)*4;
       for(let j=0;j<3;j++)out.data[to+j]=(src[p+j]*(1-fx)+src[p+4+j]*fx)*(1-fy)+(src[p+4*w+j]*(1-fx)+src[p+4*w+4+j]*fx)*fy;
       out.data[to+3]=src[to+3];
@@ -297,18 +297,20 @@ export async function makeWorkWhale(){
   const face=faceParts(seat,joy,px);
   if(px===1)restoreMatte(face.clean.getContext('2d'));
   const {head,body}=makeHeadLayers(face.clean,px),cover=makeLid(seat,px);
-  const hand=buildHand(seat,px),drawGaze=makeGaze(face.clean,px);
+  const hand=buildHand(seat,px),drawGaze=makeGaze(face.clean,px),lookLeft=makeGaze(face.clean,px,5.9,-.45,1);
   const [desk,base]=surface(N,N,false,px),[view,c]=surface(N,N,false,px);
   base.drawImage(body,0,0,N,N);hand.base(base);
-  const attention={p:0,v:0},eyes={p:0,v:0};
+  const attention={p:0,v:0},eyes={p:0,v:0},aside={p:0,v:0};
   let mode='',since=0,prior,clock=0,lip=0,beam=0;
   function draw(t,amp,rig){
-    const next=rig.mode==='reply'?'reply':rig.mode==='read'?'listen':rig.beat==='work'?'work':'glance';
+    const next=rig.mode==='reply'?'reply':rig.mode==='read'?'listen':rig.mode==='break'?'break':rig.beat==='work'?'work':'glance';
     const dt=prior===undefined?0:clamp(t-prior,0,.080);prior=t;clock+=dt;
     if(next!==mode){mode=next;since=clock;}
     const age=clock-since,typing=mode==='work',reply=mode==='reply';
-    const target=typing?0:mode==='glance'?.38:1;
+    const sneaking=mode==='break',checkRoom=sneaking?rise(age%4.8,2.95,3.25)*(1-rise(age%4.8,3.55,3.85)):0;
+    const target=typing?0:sneaking?.69+.17*checkRoom:mode==='glance'?.38:1;
     const up=spring(attention,target,6.2,dt),sight=spring(eyes,target,13.5,dt);
+    const side=spring(aside,sneaking?1-.8*checkRoom:0,13,dt);
     const want=reply?clamp((amp-.045)*1.30):0;
     lip+=(want-lip)*(1-Math.exp(-(want>lip?28:19)*dt));if(lip<.006)lip=0;
     const phrase=age%3.9,blink=(clock+1.75)%5.3;
@@ -325,6 +327,7 @@ export async function makeWorkWhale(){
     c.save();c.translate(182-2.8*down,207+5.2*down-2.6*up+.34*breath);
     c.rotate(angle);c.translate(-182,-207);c.drawImage(head,0,0,N,N);
     drawGaze(c,1-sight);
+    if(side>.002)lookLeft(c,side);
     if(beam>.008){c.globalAlpha=beam;c.drawImage(face.eyes,137,157,91,47);c.globalAlpha=1}
     const mw=14.5+lip*9+beam*1.9,mh=1.6+lip*(12.3+beam);
     c.drawImage(face.mouth,180.8-mw/2,199.5-mh*.53,mw,mh);c.restore();

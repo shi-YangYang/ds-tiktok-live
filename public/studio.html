@@ -1,5 +1,86 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>摸鱼工位 · 导播台</title><link rel="stylesheet" href="/studio.css">
-<main><header><div class="k">WHALE DESK &nbsp; / &nbsp; STUDIO 01</div><h1>摸鱼工位<span>导播台</span></h1><a href="/stage" target="_blank" rel="noopener">打开有声舞台 ↗</a></header>
-<div class="layout"><section class="preview"><iframe src="/stage?monitor=1" title="静音画面预览"></iframe><small>画面监看 · 静音</small></section>
-<div class="panel"><section><h2>接入抖音直播间</h2><p>打开自己的直播间后，大肥鱼会自动接弹幕、开口回答。</p><form id="room"><label for="url">直播间公开链接或数字房间号</label><div class="row"><input id="url" placeholder="https://live.douyin.com/…" required><button>连接</button></div></form><div class="status"><i></i><strong id="state">正在连接电台…</strong><button id="off" class="quiet" hidden>断开</button></div></section>
-<section><h2>发一条试播弹幕</h2><p>这条弹幕只进本机，不会发到抖音。</p><form id="trial"><label for="name">昵称</label><input id="name" value="小听众" maxlength="32"><label for="msg">弹幕</label><textarea id="msg" maxlength="140" rows="2" placeholder="大肥鱼，月亮掉进海里会怎么样？" required></textarea><button>发送试播弹幕</button></form></section><section class="meter"><span id="brain">本机模型</span><span id="voice">温柔 C3</span><span id="counts">已播 0</span></section><p id="feedback" role="status"></p></div></div></main><script src="/studio.js" type="module"></script></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123638">
+  <title>摸鱼工位 · 导播台</title>
+  <link rel="stylesheet" href="/studio.css">
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-whale" viewBox="0 0 64 44"><path fill="currentColor" d="M4 24C4 14 14 8 29 8c11 0 18 4 22 11 3-5 6-8 12-8 0 8-4 14-11 15-3 8-12 13-25 13C14 39 4 34 4 24Z"/><path fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" d="M24 8c0-3-3-5-6-5m7 5c1-3 4-5 7-5"/><circle cx="15.5" cy="22" r="2.2" fill="#fffdf6"/><path d="M12 29c3 2 7 2 10 0" fill="none" stroke="#fffdf6" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 9l6 6m0-6-6 6"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 11 20 4l-6 16-3-7-7-2Zm7 2 9-9"/></symbol>
+  </svg>
+  <header class="mast">
+    <div class="mast-inner">
+      <div class="identity">
+        <span class="brand"><svg aria-hidden="true"><use href="#i-whale"/></svg><span>摸鱼工位</span></span>
+        <span class="mast-rule" aria-hidden="true"></span>
+        <h1>导播台</h1>
+      </div>
+      <a class="open-stage" href="/stage" target="_blank" rel="noopener">
+        打开有声舞台<svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
+      </a>
+    </div>
+  </header>
+  <main class="desk">
+    <section class="preview" aria-labelledby="monitor-title">
+      <header class="monitor-head">
+        <h2 id="monitor-title"><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg>舞台监看</h2>
+        <span class="mute"><svg class="icon" aria-hidden="true"><use href="#i-mute"/></svg>静音</span>
+      </header>
+      <div class="screen-bed">
+        <div class="screen-frame"><iframe src="/stage?monitor=1" title="大肥鱼舞台静音预览"></iframe></div>
+      </div>
+      <footer class="monitor-foot">
+        <strong id="activity">等待舞台</strong>
+        <span id="counts">已播 — 条 · 待播 — 条</span>
+      </footer>
+    </section>
+    <div class="console">
+      <section aria-labelledby="room-title">
+        <header class="section-head">
+          <h2 id="room-title">直播间</h2>
+          <span id="phase" class="phase" data-tone="wait">连接中</span>
+        </header>
+        <form id="room">
+          <label for="url">抖音直播间链接或房间号</label>
+          <div class="room-row">
+            <input id="url" type="text" placeholder="https://live.douyin.com/…" required autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button id="connect" type="submit" disabled>连接</button>
+          </div>
+        </form>
+        <div class="room-status">
+          <span id="state" role="status">正在连接本机服务…</span>
+          <button id="off" class="text-btn" type="button" hidden>断开连接</button>
+        </div>
+      </section>
+      <section class="trial-section" aria-labelledby="trial-title">
+        <header class="section-head"><h2 id="trial-title">试播弹幕</h2></header>
+        <p id="trial-note" class="note">仅在本机试播，不会发到抖音。</p>
+        <form id="trial">
+          <div class="nickname">
+            <label for="name">观众昵称</label>
+            <input id="name" value="小听众" maxlength="32" autocomplete="off">
+          </div>
+          <label for="msg">弹幕内容</label>
+          <textarea id="msg" maxlength="140" rows="3" placeholder="大肥鱼，今天在忙什么？" aria-describedby="trial-note" required></textarea>
+          <div class="send-row">
+            <button id="send" type="submit" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>发送试播弹幕</button>
+          </div>
+        </form>
+      </section>
+      <div class="readiness" aria-label="播出状态">
+        <span><i id="brain-led"></i><span id="brain">回复状态待定</span></span>
+        <span><i id="voice-led"></i><span id="voice">播音状态待定</span></span>
+      </div>
+      <p id="feedback" role="status" aria-atomic="true"></p>
+    </div>
+  </main>
+  <script src="/studio.js" type="module"></script>
+</body>
+</html>
