@@ -195,12 +195,12 @@ function strikePad(n){
   const p=HAND[n].pad;
   return n===4?[p[0]+1.60,p[1]-.95]:p;
 }
-export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
+export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null,motion={}){
   const initHand=(x,i)=>({x,y:633,restX:x,restY:633,planX:x,planY:633,
     vx:0,vy:0,roll:neutralRoll[i],planRoll:neutralRoll[i],
     fingers:HAND.map(({pad:[x,y]})=>({x,y:y-1.6,curl:.23,press:0}))});
   const d={files,file:0,sheet:0,row:0,col:0,eof:false,mode:'type',beat:'work',count:0,elapsed:0,span:.2,scroll:0,press:0,next:0,breaking:false,gameTime:0,gameOpen:false,
-    keys:[{hand:0,finger:3,row:2,col:6},{hand:1,finger:3,row:2,col:3}],hands:homes.map(initHand)};
+    keys:[{hand:0,finger:3,row:2,col:6},{hand:1,finger:3,row:2,col:3}],hands:motion.hands??=homes.map(initHand)};
   function openSheet(n){d.files=[nextSheet(n)];d.sheet=n;d.file=d.col=0;d.row=d.files[0].start||0;d.eof=false;d.scroll=1;}
   if(nextSheet&&Number.isSafeInteger(saved.sheet)&&saved.sheet>0)openSheet(saved.sheet);
   const f=d.files.findIndex(v=>v.name===saved.name);
@@ -210,7 +210,7 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
     d.eof=!!saved.eof&&f===d.files.length-1&&d.row===rows.length-1&&d.col===length;
     if(d.eof&&nextSheet){openSheet(d.sheet+1);onSave(d);}
   }else if(!d.sheet&&d.files.length)d.row=Math.min(6,d.files[0].rows.length-1);
-  let previous=null,committed=false,ready=false,key=null,pressType='',strikeTime=.16,approach=0,lastHand=1,lastSave=0;
+  let committed=false,ready=false,key=null,pressType='',strikeTime=.16,approach=0,lastHand=1,lastSave=0;
   let act='work',age=0,stint=2.45,stints=0;
   function rest(){for(const h of d.hands){h.restX=h.x;h.restY=h.y;}}
   const current=()=>d.files[d.file].rows[d.row];
@@ -246,7 +246,9 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
   }
   pick();
   return (now,scene,cueMode)=>{
-    const dt=previous===null?0:Math.min(.09,Math.max(0,now-previous));previous=now;
+    const dt=motion.time===undefined?0:clamp(now-motion.time,0,.09);
+    const handoff=!!motion.owner&&motion.owner!==d;
+    motion.owner=d;motion.time=now;
     const shift=scene.shift, closing=Number.isFinite(shift?.remainingSeconds)&&shift.remainingSeconds<=3;
     d.gameOpen=shift?.mode==='break';
     // Sub-acts follow the shared shift. Reading or speaking suspends them;
@@ -256,8 +258,11 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
     const mode=cueMode||(scene.speaking?'reply':scene.working||shift?.paused?'read':routine);
     d.actAge=mode===d.mode?(d.actAge||0)+dt:0;
     if(mode==='break')d.gameTime+=dt;
-    if(mode!==d.mode){
-      if(d.mode==='type')onSave(d);rest();d.mode=mode;d.press=0;
+    if(handoff||mode!==d.mode){
+      if(!handoff&&d.mode==='type')onSave(d);rest();d.mode=mode;d.press=0;
+      // A parked editor may have stale aim points. Start from the physical
+      // wrists we just received, not its last keys or a fresh neutral pose.
+      if(handoff)for(const h of d.hands){h.planX=h.x;h.planY=h.y;h.planRoll=h.roll;}
       act='work';age=0;stint=4.8;
       if(mode==='type'&&key){if(committed)pick();else aimStroke();}
     }
@@ -284,7 +289,7 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
       }
       if(ready)stroke=clamp((d.elapsed-approach)/strikeTime,0,1);
       d.press=ease((stroke-.50)/.15)*(1-ease((stroke-.76)/.13));
-      if(!committed&&stroke>=.62){committed=true;commit();if(now-lastSave>2){onSave(d);lastSave=now;}}
+      if(!committed&&stroke>=.62){committed=true;commit();motion.strikes=(motion.strikes??0)+1;if(now-lastSave>2){onSave(d);lastSave=now;}}
     }else d.press=0;
     d.scroll=Math.max(0,d.scroll-dt*7);
     for(let i=0;i<2;i++){
@@ -318,6 +323,7 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
         f.press=hit?d.press:0;f.curl=smooth(f.curl,hit?.7*(1-d.press):near?.40:.23,25,dt);
       }
     }
+    d.strikes=motion.strikes??0;
     return d;
   };
 }
@@ -332,7 +338,7 @@ const giftLabel={heart:'爱心收到',flower:'闭眼闻花',alert:'老板巡岗'
 function openDesk(){
   const saved=storedCursor();
   const start=Number.isSafeInteger(saved.sheet)&&saved.sheet>0?saved:{sheet:1,name:'tidepool.js',row:7,col:0};
-  const clock=deskClock([],start,storeCursor,reefSheet);
+  const motion={},clock=deskClock([],start,storeCursor,reefSheet,motion);
   let last=null,decoy=null;addEventListener('pagehide',()=>{if(last)storeCursor(last);},{once:true});
   return (now,scene)=>{
     const p=giftProgress(scene),g=scene.giftAct,action=p>=0?g.action:'';
@@ -341,7 +347,7 @@ function openDesk(){
     if(beat==='cover'||beat==='peek'){
       // The decoy types into a disposable copy. Neither the real editor
       // cursor nor the paused pearl game advances behind the boss's back.
-      if(!decoy||decoy.start!==g.startedAt)decoy={start:g.startedAt,clock:deskClock([],last?editorCursor(last):start,()=>{},reefSheet)};
+      if(!decoy||decoy.start!==g.startedAt)decoy={start:g.startedAt,clock:deskClock([],last?editorCursor(last):start,()=>{},reefSheet,motion)};
       rig=decoy.clock(now,scene,giftMode[beat]);rig.gameOpen=false;
     }else{
       decoy=null;last=rig=clock(now,scene,giftMode[beat]);

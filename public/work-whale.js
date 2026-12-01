@@ -43,21 +43,10 @@ function faceParts(seat,joy,px){
     for(let i=0;i<3;i++)a[k+i]+=(a[lo+i]*(1-ratio)+a[hi+i]*ratio-a[k+i])*weight;
   }
   g.putImageData(skin,x0*px,y0*px);
-  const [eyes,e]=surface(91,47,false,px),data=e.createImageData(91*px,47*px),pitch=N*px;
-  const j=joy.getContext('2d').getImageData(0,0,pitch,pitch).data;
-  for(let iy=0;iy<47*px;iy++)for(let ix=0;ix<91*px;ix++){
-    const x=137+(ix+.5)/px-.5,y=157+(iy+.5)/px-.5,side=x<181,tx=side?158:206.6,sx=side?141.5:196.0;
-    const weight=oval(x,y,tx,179.3,18.1,16.2,.34);if(!weight)continue;
-    const u=clamp((sx+(x-tx)*.98+.5)*px-.5,0,pitch-2),v=clamp((132.7+(y-179.3)*.98+.5)*px-.5,0,pitch-2);
-    const X=Math.floor(u),Y=Math.floor(v),fx=u-X,fy=v-Y,k=4*(Y*pitch+X),to=4*(iy*91*px+ix);
-    for(let i=0;i<3;i++)data.data[to+i]=(j[k+i]*(1-fx)+j[k+4+i]*fx)*(1-fy)+(j[k+pitch*4+i]*(1-fx)+j[k+pitch*4+4+i]*fx)*fy;
-    data.data[to+3]=255*weight;
-  }
-  e.putImageData(data,0,0);
   const [mouth,m]=surface(34,26,false,px);m.save();
   const contour=new Path2D('M2 3 Q7 3 10 3 Q20 4 26 1 Q30 0 31 4 Q32 14 26 20 Q22 25 15 24 Q7 24 5 17 Q2 12 2 3Z');
   m.clip(contour);m.drawImage(joy,153*px,142*px,34*px,26*px,0,0,34,26);m.restore();
-  return {clean,eyes,mouth};
+  return {clean,mouth};
 }
 // The upstream chroma matte also knocks holes in the painted face. Restore the
 // solid interior (not the silhouette) so the aquarium frame cannot show through
@@ -98,32 +87,121 @@ function spring(s,target,rate,dt){
   s.p=target+(z+k*dt)*decay;s.v=(s.v-rate*k*dt)*decay;return s.p;
 }
 
-// Keep the lashes and cheeks registered to the rigid head. Only the iris area
-// looks toward the keys. A tiny atlas reconstructed from this very face avoids
-// a per-frame readback and lets the eyes lead the head when a comment arrives.
-function makeGaze(seat,px,shiftX=3.4,shiftY=2.2,steps=12){
-  const x0=139,y0=164,W=84,H=31,w=W*px,h=H*px;
+// Author-space landmarks: x, upper lash, underside of lash, lower eye,
+// closed lash center, first/last visible skin (the blue fringe is in front).
+const eyeColumns=[
+ [[141,173,177,178,176.8,172.7,178],[144,168.5,175.7,182,179.6,168.5,182],
+  [147,164.3,172,186.5,178.3,163.1,186.5],[151,164.5,169.8,189.7,176.5,163,190],
+  [155,164.2,169.2,191.4,175.7,163.5,192],[159,165,169,191.6,175.4,163.5,192],
+  [162,166.2,169.8,190.7,176.2,167.3,192],[165,168.4,171.7,188.8,177.1,173.2,190.4],
+  [168,171.0,173.8,185,178.2,175,186],[171,173.5,174.3,179.4,179.2,177.4,180]],
+ [[192,171.8,172.2,173.1,179.4,168.5,183],[195,166.4,170.9,181.5,177.7,165.8,186],
+  [198,164.7,170.1,186.8,176.3,163.9,189],[202,164,169,190.8,175.8,163,192],
+  [207,164,169.1,191.7,175.9,163,192.5],[211,164.4,170.8,191.3,176.6,163.2,192.1],
+  [213.4,163.1,171.8,190.5,177.6,164.6,191.9],[216.4,166.8,173.3,188.9,178.9,167.6,191],
+  [219.3,168.6,175.2,185.6,180.5,169.6,186.4],[222,171.1,177.8,181.9,181.3,171.6,181.9],
+  [224.3,172.6,175.5,177.4,176.8,172,178]]
+];
+// One opaque texture evaluation per visible eye pixel: the iris can only
+// appear inside the current aperture. Do not alpha-blend different gazes or
+// paste a closed-eye cel over an open iris. Read the original artwork once.
+function makeEyes(seat,px){
+  const x0=138,y0=156,W=90,H=43,w=W*px,h=H*px;
+  const [patch,c]=surface(W,H,false,px),img=c.createImageData(w,h),out=img.data;
   const src=seat.getContext('2d').getImageData(x0*px,y0*px,w,h).data;
-  const frames=[null];
-  for(let i=1;i<=steps;i++){
-    const [plate,c]=surface(W,H,false,px),out=c.createImageData(w,h),k=i/steps;
-    for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
-      const X=x0+(x+.5)/px,Y=y0+(y+.5)/px;
-      const center=X<181?157.8:206.7;
-      // Never displace the dark upper lash or the face silhouette.
-      const a=oval(X,Y,center,179.7,13.3,11.9,.58)*rise(Y,168.7,172.5);
-      if(a<=.001)continue;
-      const u=clamp(x+px*shiftX*k*a,0,w-1.01),v=clamp(y-px*shiftY*k*a,0,h-1.01);
-      const U=u|0,V=v|0,fx=u-U,fy=v-V,p=(V*w+U)*4,to=(y*w+x)*4;
-      for(let j=0;j<3;j++)out.data[to+j]=(src[p+j]*(1-fx)+src[p+4+j]*fx)*(1-fy)+(src[p+4*w+j]*(1-fx)+src[p+4*w+4+j]*fx)*fy;
-      out.data[to+3]=src[to+3];
-    }
-    c.putImageData(out,0,0);frames.push(plate);
+  const at=(x,y)=>4*(clamp(Math.round((y-y0)*px-.5),0,h-1)*w+clamp(Math.round((x-x0)*px-.5),0,w-1));
+  const donors=[];
+  for(let y=y0+.5;y<y0+H;y+=1.5)for(let x=x0+.5;x<x0+W;x+=1.5){
+    const k=at(x,y),r=src[k],g=src[k+1],b=src[k+2],cx=x<180?156:207;
+    // Only unambiguous surrounding skin; no sclera, brow, hair or iris.
+    if(((x-cx)/18)**2+((y-177.5)/15.8)**2>1&&r>199&&r-g>14&&r-b>23&&g-b>0)
+      donors.push([x,y,r,g,b]);
   }
-  return (c,down)=>{
-    const s=clamp(down)*steps,lo=Math.floor(s),f=s-lo;
-    if(lo)c.drawImage(frames[lo],x0,y0,W,H);
-    if(f>.001&&lo<steps){c.globalAlpha=f;c.drawImage(frames[lo+1],x0,y0,W,H);c.globalAlpha=1}
+  const tone=new Uint8ClampedArray(W*H*3);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+    let wsum=0,r=0,g=0,b=0;
+    for(const a of donors){
+      const dist=1+((x0+i+.5)-a[0])**2+((y0+j+.5)-a[1])**2;
+      const f=1/(dist*dist);
+      wsum+=f;r+=a[2]*f;g+=a[3]*f;b+=a[4]*f;
+    }
+    const k=(j*W+i)*3;tone[k]=r/wsum;tone[k+1]=g/wsum;tone[k+2]=b/wsum;
+  }
+  out.set(src);
+  const cols=[],blank=new Uint8ClampedArray(src.length),stencil=new Float32Array(w*h);
+  const ink=[39,21,26];
+  for(let i=0;i<w;i++){
+    const x=x0+(i+.5)/px,side=x<180?0:1,points=eyeColumns[side];
+    if(x<=points[0][0]||x>=points.at(-1)[0])continue;
+    const end=points.findIndex(p=>p[0]>x),v=points[end-1],u=points[end];
+    const f=(x-v[0])/(u[0]-v[0]),[top,lash,bottom,closed,thickEdge,limit]=v.slice(1).map((n,k)=>n+(u[k+1]-n)*f);
+    const rx=(x-points[0][0])/(points.at(-1)[0]-points[0][0]),thick=.35+3.7*Math.pow(Math.sin(Math.PI*rx),.65);
+    const min=Math.max(0,Math.floor((Math.min(top,thickEdge)-2-y0)*px)),max=Math.min(h,Math.ceil((Math.max(limit,bottom,closed+thick)+3-y0)*px));
+    for(let j=min;j<max;j++){
+      const y=y0+(j+.5)/px,k=(j*w+i)*4;
+      const fringe=side?x>211:x>159.8,outer=side?x>218:x<146.7,edge=thickEdge;
+      let a=rise(y,edge-1.6,edge-.05)*(1-rise(y,limit+1,limit+3));
+      if(outer||fringe&&y<edge+1.3){
+        // Preserve the narrow ink seam adjoining the blue hair as well as its
+        // antialiasing; thresholding just this pixel would scallop the fringe.
+        let hair=0;
+        for(const [ox,oy] of [[0,0],[-.55,0],[.55,0],[0,-.55],[0,.55]]){
+          const k0=at(x+ox,y+oy);
+          hair=Math.max(hair,rise(src[k0+2]-src[k0],0,10));
+        }
+        a*=1-hair;
+      }
+      stencil[k/4]=a;
+      const xx=clamp((i+.5)/px-.5,0,W-1.01),yy=clamp((j+.5)/px-.5,0,H-1.01),X=xx|0,Y=yy|0,fx=xx-X,fy=yy-Y;
+      const t=3*(Y*W+X);
+      for(let n=0;n<3;n++)blank[k+n]=(tone[t+n]*(1-fx)+tone[t+3+n]*fx)*(1-fy)+(tone[t+3*W+n]*(1-fx)+tone[t+3*W+3+n]*fx)*fy;
+    }
+    cols.push({i,x,side,top,lash,bottom,closed,thick,edge:thickEdge,min,max});
+  }
+  let lastX=NaN,lastY=NaN,lastLid=NaN;
+  return (dest,dx,dy,lid)=>{
+    if(!lid&&Math.abs(dx)+Math.abs(dy)<.015)return;
+    if(Math.abs(dx-lastX)+Math.abs(dy-lastY)>.012||Math.abs(lid-lastLid)>.001||!Number.isFinite(lastLid)){
+      lastX=dx;lastY=dy;lastLid=lid;
+      const moving=rise(lid,0,.085),aa=.6+.35/px;
+      for(const {i,x,side,top,lash,bottom,closed,thick,edge,min,max} of cols){
+        const cap=closed-thick*.52,join=closed+thick*.48;
+        const lineTop=top+(cap-top)*lid,lineEnd=lash+(join-lash)*lid;
+        const lower=bottom+(join-bottom)*lid,aperture=lower-lineEnd;
+        for(let j=min;j<max;j++){
+          const y=y0+(j+.5)/px,k=4*(j*w+i),mask=stencil[k/4];if(!mask)continue;
+          let sx=i,sy=j,tint=0;
+          const inLash=y<lineEnd||aperture<aa&&y<lineEnd+aa;
+          let coverage;
+          if(inLash){
+            coverage=rise(y,lineTop-aa,lineTop+aa)*(1-(1-clamp(aperture/aa))*rise(y,lineEnd-aa,lineEnd+aa));
+            sy=(top+clamp((y-lineTop)/(lineEnd-lineTop))*(lash-top)-y0)*px-.5;
+            tint=clamp((edge-y0-(sy+.5)/px)/1.4)*lid;
+          }else{
+            // Follow the native lower rim as it lifts. This retains the curved,
+            // painted pupil edge instead of chopping it flat with a rectangle.
+            const at=clamp((y-lineEnd)/Math.max(.0001,aperture));
+            const v=lash+(bottom-lash)*(.35*lid+(1-.35*lid)*at);
+            const gaze=oval(x,v,side?206.7:157.8,179.7,13.3,11.9,.58)*rise(v,168.7,172.5);
+            sx+=px*dx*gaze;sy=(v-y0-dy*gaze)*px-.5;
+            coverage=clamp(aperture/aa)*(1-rise(y,lower-aa,lower+aa));
+          }
+          sx=clamp(sx,0,w-1.01);sy=clamp(sy,0,h-1.01);
+          const X=sx|0,Y=sy|0,fx=sx-X,fy=sy-Y,index=(Y*w+X)*4;
+          // For a completely open eye preserve every original lash & skin texel.
+          const normal=1-moving;
+          for(let n=0;n<3;n++){
+            const from=(src[index+n]*(1-fx)+src[index+4+n]*fx)*(1-fy)+(src[index+w*4+n]*(1-fx)+src[index+w*4+4+n]*fx)*fy;
+            let col=blank[k+n]+(from+(ink[n]-from)*tint-blank[k+n])*coverage;
+            // Only a subpixel movement at this seam, not a dissolve between poses.
+            if(normal)col+=( (y>=lash&&y<=bottom?from:src[k+n])-col)*normal;
+            out[k+n]=src[k+n]+(col-src[k+n])*mask;
+          }
+        }
+      }
+      c.putImageData(img,0,0);
+    }
+    dest.drawImage(patch,x0,y0,W,H);
   };
 }
 
@@ -230,7 +308,8 @@ function buildHand(seat,px){
   b.globalCompositeOperation='destination-in';b.drawImage(mask,0,0,w,h);b.globalCompositeOperation='source-over';
   const [moving,g]=surface(w,h,false,px),out=g.createImageData(W,H);
   const [nearHand,fg]=surface(w,h,false,px),frontOut=fg.createImageData(W,H);
-  let lastCount=-1,hold=0,press=0,engaged=0,lead=1;
+  let lastStrike,hold=0,press=0,lead=1;
+  const reachPhase={p:0,v:0},wrist={p:0,v:0};
   const lanes=[188.0,191.4,196.7,201.4];
   // The dark key tops sit inside the silver deck, never in the moving plate.
   function keyCaps(c,s,finger){
@@ -249,14 +328,16 @@ function buildHand(seat,px){
   }
   return {base(c){c.drawImage(back,ox,oy,w,h)},draw(c,rig,typing,dt){
     const k=rig.keys[rig.next];
-    if(lastCount<0)lastCount=rig.count;
-    if(typing&&rig.count!==lastCount){hold=.052;lead=[3,2,1,0,0][k.finger]??1}
-    lastCount=rig.count;
+    const strike=rig.strikes??rig.count;
+    if(typing&&lastStrike!==undefined&&strike!==lastStrike){hold=.052;lead=[3,2,1,0,0][k.finger]??1}
+    lastStrike=strike;
     if(!typing)hold=0;
     const goal=typing?Math.max(rig.press,hold>0?1:0):0;
     hold-=dt;press+=(goal-press)*(1-Math.exp(-(goal>press?74:21)*dt));
-    engaged+=((typing?1:0)-engaged)*(1-Math.exp(-9*dt));
-    const travel=engaged*(-6.6+9.9*press),reach=-3.0*engaged;
+    const engaged=spring(reachPhase,typing?1:0,18,dt),reach=-3.0*engaged;
+    // Release toward the desktop from the current stroke. Multiplying a
+    // fading press by a fading lift made a stopped paw hop up then back down.
+    const travel=spring(wrist,typing?engaged*(-6.6+9.9*press):0,typing?83:20,dt);
     keyCaps(c,press*engaged,lead);
     const dst=out.data,fdst=frontOut.data;dst.fill(0);fdst.fill(0);
     for(let x=0;x<W;x++){
@@ -281,7 +362,7 @@ function buildHand(seat,px){
       }
     }
     g.putImageData(out,0,0);fg.putImageData(frontOut,0,0);c.drawImage(moving,ox,oy,w,h);
-  },front(c){keyCaps(c,press*engaged,lead);c.drawImage(nearHand,ox,oy,w,h)}};
+  },front(c){keyCaps(c,press*reachPhase.p,lead);c.drawImage(nearHand,ox,oy,w,h)}};
 }
 
 function paintAt(c,plate){
@@ -297,17 +378,17 @@ export async function makeWorkWhale(){
   const face=faceParts(seat,joy,px);
   if(px===1)restoreMatte(face.clean.getContext('2d'));
   const {head,body}=makeHeadLayers(face.clean,px),cover=makeLid(seat,px);
-  const hand=buildHand(seat,px),drawGaze=makeGaze(face.clean,px),lookLeft=makeGaze(face.clean,px,5.9,-.45,1);
-  const lookUp=makeGaze(face.clean,px,-4,-4,1);
+  const hand=buildHand(seat,px),drawEyes=makeEyes(face.clean,px);
   const [desk,base]=surface(N,N,false,px),[view,c]=surface(N,N,false,px);
   base.drawImage(body,0,0,N,N);hand.base(base);
   const attention={p:0,v:0},eyes={p:0,v:0},aside={p:0,v:0},upEye={p:0,v:0},cant={p:0,v:0};
   let mode='',since=0,prior,clock=0,lip=0,beam=0;
-  const singleLid=pose=>pose==='scan'||pose==='think'||pose==='doze';
+  const lidDriver={p:0,v:0};
+  let eyeMode='',eyeSince=0,arrivedClosed=false;
   function draw(t,amp,rig){
     const next=rig.mode==='reply'?'reply':rig.mode==='read'?'listen':rig.mode==='type'?(rig.beat==='work'?'work':'glance'):rig.mode==='review'?'glance':rig.mode;
     const dt=prior===undefined?0:clamp(t-prior,0,.080);prior=t;clock+=dt;
-    if(next!==mode){if(singleLid(mode))beam=0;mode=next;since=clock;}
+    if(next!==mode){mode=next;since=clock;}
     const age=clock-since,typing=mode==='work',reply=mode==='reply';
     const heart=rig.giftAction==='heart',flower=rig.giftAction==='flower',p=rig.giftProgress;
     const sniff=flower?rise(p,.05,.28)*(1-rise(p,.74,.97)):0;
@@ -322,14 +403,17 @@ export async function makeWorkWhale(){
     const tilt=spring(cant,heart?6+1.5*Math.sin(2*Math.PI*p):flower?-5.2*sniff:thought?4.2:scan?-1.5-.9*sweep:nap?-2*dip:0,7.5,dt);
     const want=rig.voicing?clamp((amp-.045)*1.30):0;
     lip+=(want-lip)*(1-Math.exp(-(want>lip?28:19)*dt));if(lip<.006)lip=0;
-    const phrase=age%3.9,blink=(clock+1.75)%5.3;
+    const eyeAct=flower?'flower':heart?'heart':mode;
+    if(eyeMode!==eyeAct){eyeMode=eyeAct;eyeSince=clock;arrivedClosed=beam>.62;}
+    // If the next action also smiles/closes, join its first held eyelid pose
+    // instead of opening for just one or two frames between doze and reply.
+    const phrase=(clock-eyeSince+(arrivedClosed?.25:0))%3.9,blink=(clock+1.75)%5.3;
     const blinkAmount=rise(blink,4.06,4.14)*(1-rise(blink,4.18,4.30));
     const grin=heart?rise(p,.06,.19)*(1-rise(p,.65,.88)):reply?rise(phrase,.05,.25)*(1-rise(phrase,1.52,1.76)):0;
-    // These three quiet acts use a single cel for each blink, never the
-    // open iris and an opaque painted eyelid fading through one another.
-    if(flower)beam=sniff>.55||blinkAmount>=.55?1:0;
-    else if(singleLid(mode))beam=(nap?age>=.20:blinkAmount>=.55)?1:0;
-    else beam+=(Math.max(blinkAmount,grin)-beam)*(1-Math.exp(-24*dt));
+    const carry=arrivedClosed&&(flower&&p<.28||heart&&p<.19||nap&&age<.24);
+    const wantLid=Math.max(blinkAmount,carry?1:flower?sniff:nap?rise(age,.04,.24):grin);
+    beam=clamp(spring(lidDriver,wantLid,32,dt));
+    if(Math.abs(wantLid-beam)<.001&&Math.abs(lidDriver.v)<.02){beam=lidDriver.p=wantLid;lidDriver.v=0;}
 
     c.clearRect(0,0,N,N);c.drawImage(desk,0,0,N,N);
     // Same native head throughout: R + T only, never a Y scale or scanline warp.
@@ -339,10 +423,10 @@ export async function makeWorkWhale(){
     const angle=(.55-6.0*down+tilt+.10*breath)*Math.PI/180;
     c.save();c.translate(182-2.8*down,207+5.2*down-2.6*up+.34*breath);
     c.rotate(angle);c.translate(-182,-207);c.drawImage(head,0,0,N,N);
-    drawGaze(c,1-sight);
-    if(side>.002)lookLeft(c,side);
-    if(gazeUp>.002)lookUp(c,gazeUp);
-    if(beam>.008){c.globalAlpha=beam;c.drawImage(face.eyes,137,157,91,47);c.globalAlpha=1}
+    const downEye=1-sight;
+    const gx=3.4*downEye*(1-side)*(1-gazeUp)+5.9*side-4*gazeUp;
+    const gy=2.2*downEye*(1-side)*(1-gazeUp)-.45*side-4*gazeUp;
+    drawEyes(c,gx,gy,beam);
     const mw=14.5+lip*9+beam*1.9,mh=1.6+lip*(12.3+beam);
     c.drawImage(face.mouth,180.8-mw/2,199.5-mh*.53,mw,mh);c.restore();
 
