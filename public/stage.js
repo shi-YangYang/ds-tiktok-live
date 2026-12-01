@@ -63,8 +63,18 @@ function start(turn){
   source.onended=()=>{if(src===node){playingID=null;src=null;canvas.dataset.playing='';}releaseVoice(node);};
   audioZero=at-offset;source.start(at,offset);
 }
+const waitNode=document.querySelector('#waitingList'), statusNode=document.querySelector('#currentStatus');
+let waiting=[],waitingKey='[]';
+function syncWaiting(items){
+  const key=JSON.stringify(items);
+  if(key===waitingKey)return;
+  waitingKey=key;waiting=items;
+  waitNode.replaceChildren(...items.map(({user,text},i)=>{
+    const row=document.createElement('li');row.textContent='【排队中'+(i+1)+'】 @'+user+'：'+text;return row;
+  }));
+}
 async function receive(s){
-  state=s;connection='connected';
+  state=s;connection='connected';syncWaiting(s.waiting||[]);
   if(s.shift){
     const sh=s.shift;
     canvas.dataset.shift=sh.mode;canvas.dataset.remainingSeconds=sh.remainingSeconds;canvas.dataset.focusSeconds=sh.focusSeconds;
@@ -79,7 +89,7 @@ async function receive(s){
     if(token!==turn.id)return;pcm=buffer;cues=captionTrack(turn.answer,buffer);start(turn);
   }catch(e){if(token===turn.id){canvas.dataset.audioError=String(e.message);if(!monitor){button.textContent='重新连接播音';button.hidden=false;button.onclick=()=>location.reload();}}}
 }
-const sse=new EventSource('/events?stage=1');sse.onmessage=e=>{void receive(JSON.parse(e.data));};sse.onerror=()=>{connection='disconnected';};
+const sse=new EventSource('/events?stage=1');sse.onmessage=e=>{void receive(JSON.parse(e.data));};sse.onerror=()=>{connection='disconnected';syncWaiting([]);};
 function sampleAmp(turn,now){
   if(!turn||!pcm||now<turn.startAt||now>=turn.startAt+turn.duration)return 0;
   let rms=0;
@@ -103,7 +113,9 @@ function frame(ts){
   // A completed exchange lingers briefly; it isn't a permanent overlay on the game.
   const age=display?now-(display.startAt+display.duration):Infinity;
   const chatOpacity=working||turn?1:Math.max(0,Math.min(1,(8500-age)/650));
-  const view={phase,display,speaking,working,caption,shift:state.shift,chatOpacity};
+  const currentStatus=working?'【准备中】':inTime?'【回答中】':display&&chatOpacity>0?'【已回答】':'';
+  const view={phase,display,speaking,working,caption,shift:state.shift,chatOpacity,waiting,currentStatus};
+  if(statusNode.textContent!==currentStatus)statusNode.textContent=currentStatus;
   const a=sampleAmp(turn,now);envelope=a>envelope?a:envelope*.67;
   const id=speaking?turn.id:'';if(canvas.dataset.playing!==id)canvas.dataset.playing=id;
   canvas.dataset.amplitude=envelope.toFixed(3);

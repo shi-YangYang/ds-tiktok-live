@@ -2,9 +2,11 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Big Fat Fish alternates between writing code and sneaking in a round of *Pearl Dive* on her second monitor. When a viewer sends a message, she pauses, looks up and answers in Mandarin. Captions follow her voice, then she picks up where she left off.
+Big Fat Fish alternates between writing code and sneaking in a round of *Pearl Dive* on her second monitor. When a viewer sends a message, she pauses, looks up and answers in Mandarin. Captions follow her voice, then she picks up where she left off. Near the end of a focus period she stops typing to review the code line by line. At the end of a break she may tilt her head in thought or nod off.
 
 ![Two frames from the same broadcast: coding on the left, playing Pearl Dive on the right](preview/desk-shift.jpg)
+
+**Whose turn is it?** Below the work card, the upper-left list shows the first three waiting messages, with an overflow count for the rest. The current viewer’s question and the spoken reply appear separately in the center. The remaining messages move up as each one is claimed. [See three messages arriving together](preview/queue-stage.png).
 
 **How does the pay meter work?** While a stage or its console preview is open, each second of focus earns one fictional fish coin toward a daily goal of 3,600. Breaks count as visits, not paid time; reading, speaking and closing all stages also pause earnings. All windows share the same tally. Reopening resumes the same day's shift, and the totals reset at local midnight. The coins have no monetary value.
 

@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { makeBrain } from './src/brain.mjs';
 import { makeRoom,roomURL } from './src/room.mjs';
 import { makeShift } from './src/shift.mjs';
+import { makeCommentQueue } from './src/comment-queue.mjs';
 import { makeGentleVoice } from './src/voice.mjs';
 const base=fileURLToPath(new URL('./',import.meta.url));
 const runtime=join(base,'.runtime');await mkdir(runtime,{recursive:true});
@@ -14,32 +15,33 @@ const port=Number(process.env.FISH_PORT||17871), origin='http://127.0.0.1:'+port
 const brain=makeBrain(process.env.FISH_MODEL||join(runtime,'models/qwen.gguf'));
 const voice=makeGentleVoice(base,runtime,broadcast);
 const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
-const listeners=new Set(), audio=new Map(), seen=new Map(), queue=[];
+const listeners=new Set(), audio=new Map(), queue=makeCommentQueue();
 let active=null,last=null,working=null,busy=false,problem='',epoch=0;
-const counts={accepted:0,answered:0,skipped:0,failed:0};
+const counts={answered:0,failed:0};
 function shiftState(){return shift.update(stages.size>0 && !working && !active);}
-function state(){return {shift:shiftState(),room:room.state,brain:brain.state,voice:voice.state,counts,pending:queue.length,working,turn:active,last,problem};}
+function state(){
+  const waiting=queue.waiting();
+  return {shift:shiftState(),room:room.state,brain:brain.state,voice:voice.state,
+    counts:{...counts,accepted:queue.accepted,skipped:queue.skipped},pending:waiting.length,waiting,working,turn:active,last,problem};
+}
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
 const room=makeRoom(runtime,broadcast,enqueue);
 const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()].slice(0,n).join('');
 function enqueue(raw){
   const text=clean(raw.text,140),user=clean(raw.user,32)||'小听众',id=clean(raw.id,120)||randomUUID();
   if(!text)throw Error('弹幕不能为空');
-  const key=JSON.stringify([raw.source,raw.room||'',id]);
-  if(seen.has(key))return {accepted:false,reason:'duplicate',id};
-  seen.set(key,true); if(seen.size>1800)seen.delete(seen.keys().next().value);
-  if(queue.length>=20){queue.shift();counts.skipped++;}
-  queue.push({source:raw.source,user,text,id,at:Date.now(),epoch});
-  counts.accepted++;broadcast();void run();
+  if(!queue.add({source:raw.source,room:raw.room,id,user,text}))return {accepted:false,reason:'duplicate',id};
+  // An idle worker claims the head synchronously before publishing the first snapshot.
+  if(busy)broadcast();else void run();
   return {accepted:true,id};
 }
-function reset(){epoch++;queue.length=0;active=null;last=null;working=null;problem='';broadcast();}
+function reset(){epoch++;queue.clear();active=null;last=null;working=null;problem='';broadcast();}
 async function run(){
   if(busy)return;busy=true;
   try {
-    while(queue.length){
-      const q=queue.shift(),gen=q.epoch; if(gen!==epoch||Date.now()-q.at>90000){counts.skipped++;continue;}
-      working={user:q.user,text:q.text};problem='';broadcast();
+    for(let q;(q=queue.take());){
+      const gen=epoch;
+      working={id:q.id,user:q.user,text:q.text};problem='';broadcast();
       try {
         const answer=await brain.answer(q.text);
         if(gen!==epoch)continue;
@@ -109,7 +111,7 @@ server.listen(port,'127.0.0.1',()=>{
   brain.ready().catch(e=>{problem=e.message;}).finally(broadcast);
 });
 // Only a stage subscription starts the shared clock; REST reads or a control-only client do not.
-const heartbeat=setInterval(()=>{if(stages.size)broadcast();},1000);heartbeat.unref();
+const heartbeat=setInterval(()=>{const expired=queue.expire();if(stages.size||expired)broadcast();},1000);heartbeat.unref();
 let shuttingDown=false;
 async function shutdown(){
   if(shuttingDown)return;shuttingDown=true;clearInterval(heartbeat);

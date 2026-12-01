@@ -246,8 +246,14 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null){
   pick();
   return (now,scene)=>{
     const dt=previous===null?0:Math.min(.09,Math.max(0,now-previous));previous=now;
-    d.gameOpen=scene.shift?.mode==='break';
-    const mode=scene.speaking?'reply':scene.working||scene.shift?.paused?'read':d.gameOpen?'break':d.eof||!key?'review':'type';
+    const shift=scene.shift, closing=Number.isFinite(shift?.remainingSeconds)&&shift.remainingSeconds<=3;
+    d.gameOpen=shift?.mode==='break';
+    // Sub-acts follow the shared shift. Reading or speaking suspends them;
+    // after a reply we continue the same shift without minting a new break.
+    const routine=d.gameOpen?(closing?(shift.breakCount%2?'think':'doze'):'break')
+      :d.eof||!key?'review':closing?'scan':'type';
+    const mode=scene.speaking?'reply':scene.working||shift?.paused?'read':routine;
+    d.actAge=mode===d.mode?(d.actAge||0)+dt:0;
     if(mode==='break')d.gameTime+=dt;
     if(mode!==d.mode){
       if(d.mode==='type')onSave(d);rest();d.mode=mode;d.press=0;
@@ -374,13 +380,15 @@ function terminal(c,d,t){
   if(d.gameOpen){pearlDive(c,d.gameTime,d.mode!=='break');c.restore();return;}
   const doc=d.files[d.file];rounded(c,30,8,150,10,1,'#29334a');txt(c,doc?.name||'workbench',37,16,7.2,'#d7e4f8',600,mono);
   c.save();c.beginPath();c.rect(7,20,185,99);c.clip();const lh=10.6,yr=29,first=Math.max(0,d.row-8);
+  const checked=d.mode==='scan'?Math.min(d.row,Math.max(first,d.row-3)+Math.floor(d.actAge/.7)):null;
   if(doc)for(let n=first>0&&d.scroll>0?first-1:first;n<=d.row;n++){
     const row=doc.rows[n],active=n===d.row,l=active?Array.from(row.text).slice(0,d.col).join(''):row.text,y=yr+(n-first+(first?d.scroll:0))*lh;
-    if(active)rounded(c,7,y-7.6,185,lh,0,'#293654');
+    if(n===checked){rounded(c,7,y-7.6,185,lh,0,'#414038');line(c,9,y-6,9,y+1,'#f8cb74',2);}
+    else if(active)rounded(c,7,y-7.6,185,lh,0,'#293654');
     txt(c,row.part?'·':String(row.line),20,y,6.2,'#92a2c2',500,mono,'right');
     let x=25;const tokens=l.match(/\/\/.*|"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|\w+|\s+|./gu)||[];
     for(const token of tokens){const color=token.startsWith('//')?'#9bba9f':/^["']/.test(token)?'#efd396':/^(?:const|function|if|let|await|return|else|new|for|of|export|import|from|async)$/.test(token)?'#e5b8ff':/^\d/.test(token)?'#f6bfa3':/[().;{}]/.test(token)?'#b1bbd3':'#afe1e4';txt(c,token,x,y,8.05,color,550,mono);x+=c.measureText(token).width;}
-    if(active&&!d.eof&&(d.press>.12||t%1<.56))rounded(c,Math.min(187,x+.7),y-6.9,1.5,7.8,.75,'#ffe69f');
+    if(active&&d.mode!=='scan'&&!d.eof&&(d.press>.12||t%1<.56))rounded(c,Math.min(187,x+.7),y-6.9,1.5,7.8,.75,'#ffe69f');
   }c.restore();
   rounded(c,7,119,185,10,0,'#293953');txt(c,d.mode==='type'?'●  INSERT':d.mode==='read'?'○  INBOX':d.mode==='reply'?'♫  VOICE':'✓  REVIEW',12,126,5.7,'#a9e8d5',680,mono);
   txt(c,doc?(d.eof?'EOF':'Ln '+doc.rows[d.row].line+'  Col '+(d.col+1)):'',186,126,6.3,'#c2d7ed',550,mono,'right');c.restore();
@@ -426,7 +434,8 @@ const clockFace=seconds=>{
   const s=Math.max(0,Math.floor(seconds)), pad=v=>String(v).padStart(2,'0');
   return s>=3600?Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60):pad(Math.floor(s/60))+':'+pad(s%60);
 };
-function header(c,s,w,radius){
+const actLabel={type:'专心敲代码',scan:'检查代码',think:'歪头想想',doze:'打个小盹',break:'偷偷摸鱼中',read:'正在读弹幕',reply:'正在回弹幕',review:'查看代码'};
+function header(c,s,w,radius,mode){
   const x=0,y=0,shift=s.shift;
   const off=shift?.mode==='break',accent=off?'#ffc182':'#90ead1',panel='#123349';
   const [signalText,signal]=roomBadge[s.phase]||['等待接入','#ddbf80'];
@@ -443,7 +452,7 @@ function header(c,s,w,radius){
   rounded(c,x+133,5,mw,19,9.5,'rgba(6,30,47,.82)');
   dot(c,x+142,14.3,2.4,signal);txt(c,meta,x+149,18.5,12,'#e1eee8',600);
 
-  const status=s.speaking?'正在回弹幕':s.working?'正在读弹幕':shift?(off?'偷偷摸鱼中':'专心敲代码'):'正在入座';
+  const status=shift||s.speaking||s.working?actLabel[mode]:'正在入座';
   rounded(c,x+10,41,130,29,8,accent);
   // A small keyboard or gamepad makes the switch readable without relying on colour.
   const ix=x+21,iy=56,ink='#193c42';
@@ -497,35 +506,76 @@ function replyLayout(c,full,width){
   const longest=Math.max(0,...lines.map(v=>c.measureText(v).width));
   return replyCache={full,width,gutter,size,pages,w:Math.ceil(gutter+longest+16),h:lines.length>1?56:32};
 }
-function bubble(c,s,width,questionY){
-  const current=s.working||s.display;
-  const user=current?.user||'小听众',question=s.working?.text||s.display?.question;
-  if(!question||s.chatOpacity===0)return;
-  const q=quoteLayout(c,user,question,width),x=0,y=questionY;
-  rounded(c,x,y,q.w,q.h,13,'rgba(8,35,51,.94)','rgba(178,225,215,.55)');
-  txt(c,q.nick,x+13,y+21,15,'#a7e9d6',700);
-  line(c,x+q.indent-9,y+9,x+q.indent-9,y+23,'#548582',1);
-  q.lines.forEach((row,i)=>txt(c,row,x+q.indent,y+22+i*20,17,'#f6faf2',600));
-
-  // Only the prefix from the audio clock may advance a page. At an exact
-  // boundary, keep the completed page until the next glyph is actually due.
-  const full=s.display?.answer,shown=s.caption;
-  if(s.working||!full||!shown)return;
-  const r=replyLayout(c,full,width),page=r.pages.findLast(p=>shown.length>p.at);
-  if(!page)return;
-  const top=y+q.h+4,tip=x+r.w-26;
-  c.save();c.shadowColor='rgba(8,26,42,.30)';c.shadowBlur=6;c.shadowOffsetY=2;
-  rounded(c,x,top,r.w,r.h,13,'#fff8e7');c.restore();
-  shape(c,'M'+(tip-10)+' '+(top+r.h-1)+' l12 7 -2 -8Z','#fff8e7');
-  rounded(c,x+7,top+6,52,24,10,'#dceedf');
-  txt(c,'大肥鱼',x+33,top+23,14,'#2d6155',700,cn,'center');
-  let remaining=shown.length-page.at;
-  for(const [i,row] of page.lines.entries()){
-    if(remaining<=0)break;
-    const visible=row.slice(0,remaining);
-    txt(c,visible,x+r.gutter,top+22+i*23,r.size,'#14343d',650);
-    remaining-=row.length;
+// Only the head of a long line is drawn. Positions always come from the full
+// server FIFO; the current speaker is not part of it. Cache wrapping between ticks.
+let lineCache;
+function waitingList(c,items,width,y){
+  if(!items?.length)return;
+  const w=Math.min(width,348);
+  if(lineCache?.items!==items||lineCache.width!==w){
+    const rows=items.slice(0,3).map((it,i)=>{
+      const badge='【排队中'+(i+1)+'】';
+      c.font='650 14px '+cn;
+      const name=fit(c,'@'+it.user,79)[0], nx=87, tx=nx+Math.ceil(c.measureText(name).width)+9;
+      c.font='550 16px '+cn;
+      return {badge,name,nx,tx,text:fit(c,it.text,w-tx-9)[0]||''};
+    });
+    lineCache={items,width:w,rows};
   }
+  const rows=lineCache.rows,h=rows.length*22+4;
+  rounded(c,0,y,w,h,8,'rgba(10,38,54,.93)','rgba(158,211,205,.58)');
+  rows.forEach((r,i)=>{
+    const base=y+18+i*22;
+    txt(c,r.badge,5,base,14,'#9ee7d3',720);
+    txt(c,r.name,r.nx,base,14,'#c8dfdf',650);
+    txt(c,r.text,r.tx,base,16,'#fff8ea',550);
+    if(i+1<rows.length)line(c,11,base+5,w-11,base+5,'rgba(169,210,212,.18)',1);
+  });
+  if(items.length>rows.length){
+    const extra='另有 '+(items.length-rows.length)+' 条';
+    c.font='650 13px '+cn;const bw=c.measureText(extra).width+16;
+    rounded(c,w+6,y,bw,22,9,'#214859');
+    txt(c,extra,w+14,y+16,13,'#e4f2e9',650);
+  }
+}
+function conversation(c,s,width,firstRowY){
+  waitingList(c,s.waiting,width,firstRowY);
+  const current=s.working||s.display,question=current?.text||current?.question;
+  if(!question||s.chatOpacity===0||!s.currentStatus)return;
+  const user=current.user||'小听众',cap=Math.min(width,430);
+  const q=quoteLayout(c,user,question,cap),center=width/2,qx=center-q.w/2;
+  // Reserve a steady central rail; arrivals in the left-hand queue do not
+  // push an in-progress answer or its caption down onto the character.
+  const badgeY=firstRowY+75,qy=badgeY+21;
+  c.save();c.globalAlpha=s.chatOpacity??1;
+  const hot=s.currentStatus==='【回答中】';
+  rounded(c,center-42,badgeY,84,20,10,hot?'#ffe0a1':'#d1ebe3');
+  txt(c,s.currentStatus,center,badgeY+15,14,hot?'#563b22':'#234d4b',750,cn,'center');
+  rounded(c,qx,qy,q.w,q.h,12,'rgba(8,35,51,.95)','rgba(178,225,215,.55)');
+  txt(c,q.nick,qx+13,qy+20,15,'#a7e9d6',700);
+  line(c,qx+q.indent-9,qy+8,qx+q.indent-9,qy+22,'#548582',1);
+  txt(c,q.lines[0]||'',qx+q.indent,qy+20,17,'#f6faf2',600);
+
+  // Place the spoken prefix on paper under the question; never draw future words.
+  const full=s.display?.answer,shown=s.caption;
+  if(!s.working&&full&&shown){
+    const r=replyLayout(c,full,cap),page=r.pages.findLast(p=>shown.length>p.at);
+    if(page){
+      const x=center-r.w/2,top=qy+q.h+4,tip=x+r.w-26;
+      c.save();c.shadowColor='rgba(8,26,42,.30)';c.shadowBlur=6;c.shadowOffsetY=2;
+      rounded(c,x,top,r.w,r.h,13,'#fff8e7');c.restore();
+      shape(c,'M'+(tip-10)+' '+(top+r.h-1)+' l12 7 -2 -8Z','#fff8e7');
+      rounded(c,x+7,top+5,52,23,10,'#dceedf');
+      txt(c,'大肥鱼',x+33,top+22,14,'#2d6155',700,cn,'center');
+      let remaining=shown.length-page.at;
+      for(const [i,row] of page.lines.entries()){
+        if(remaining<=0)break;
+        txt(c,row.slice(0,remaining),x+r.gutter,top+22+i*23,r.size,'#14343d',650);
+        remaining-=row.length;
+      }
+    }
+  }
+  c.restore();
 }
 async function classicAvatar(){
   // Only the old rig needs WebGL and the Cubism runtime.
@@ -594,7 +644,7 @@ export function createArt(canvas){
     canvas.dataset.source=rig.files[rig.file]?.name||'';canvas.dataset.cursor=rig.row+':'+rig.col;
     c.setTransform(kx,0,0,ky,cardInset*kx,cardInset*ky);
     const cardWidth=viewW-2*cardInset;
-    s.review=rig.mode==='review';header(c,s,cardWidth,cardInset);
-    c.save();c.globalAlpha=s.chatOpacity??1;bubble(c,s,cardWidth,cardHeight+cardInset);c.restore();
+    s.review=rig.mode==='review';header(c,s,cardWidth,cardInset,rig.mode);
+    conversation(c,s,cardWidth,cardHeight+cardInset);
   };
 }

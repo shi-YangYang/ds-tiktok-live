@@ -298,36 +298,47 @@ export async function makeWorkWhale(){
   if(px===1)restoreMatte(face.clean.getContext('2d'));
   const {head,body}=makeHeadLayers(face.clean,px),cover=makeLid(seat,px);
   const hand=buildHand(seat,px),drawGaze=makeGaze(face.clean,px),lookLeft=makeGaze(face.clean,px,5.9,-.45,1);
+  const lookUp=makeGaze(face.clean,px,-4,-4,1);
   const [desk,base]=surface(N,N,false,px),[view,c]=surface(N,N,false,px);
   base.drawImage(body,0,0,N,N);hand.base(base);
-  const attention={p:0,v:0},eyes={p:0,v:0},aside={p:0,v:0};
+  const attention={p:0,v:0},eyes={p:0,v:0},aside={p:0,v:0},upEye={p:0,v:0},cant={p:0,v:0};
   let mode='',since=0,prior,clock=0,lip=0,beam=0;
+  const singleLid=pose=>pose==='scan'||pose==='think'||pose==='doze';
   function draw(t,amp,rig){
-    const next=rig.mode==='reply'?'reply':rig.mode==='read'?'listen':rig.mode==='break'?'break':rig.beat==='work'?'work':'glance';
+    const next=rig.mode==='reply'?'reply':rig.mode==='read'?'listen':rig.mode==='type'?(rig.beat==='work'?'work':'glance'):rig.mode==='review'?'glance':rig.mode;
     const dt=prior===undefined?0:clamp(t-prior,0,.080);prior=t;clock+=dt;
-    if(next!==mode){mode=next;since=clock;}
+    if(next!==mode){if(singleLid(mode))beam=0;mode=next;since=clock;}
     const age=clock-since,typing=mode==='work',reply=mode==='reply';
     const sneaking=mode==='break',checkRoom=sneaking?rise(age%4.8,2.95,3.25)*(1-rise(age%4.8,3.55,3.85)):0;
-    const target=typing?0:sneaking?.69+.17*checkRoom:mode==='glance'?.38:1;
+    const scan=mode==='scan',thought=mode==='think',nap=mode==='doze';
+    const sweep=(1-Math.cos(2*Math.PI*age/1.4))*.5;
+    const dip=nap?.5-.5*Math.cos(2*Math.PI*age/1.65):0;
+    const target=typing?0:sneaking?.69+.17*checkRoom:scan?.51+.17*sweep:nap?.57-.52*dip:mode==='glance'?.38:1;
     const up=spring(attention,target,6.2,dt),sight=spring(eyes,target,13.5,dt);
-    const side=spring(aside,sneaking?1-.8*checkRoom:0,13,dt);
+    const side=spring(aside,sneaking?1-.8*checkRoom:scan?.30+.70*sweep:0,13,dt);
+    const gazeUp=spring(upEye,thought?1:0,14,dt);
+    const tilt=spring(cant,thought?4.2:scan?-1.5-.9*sweep:nap?-2*dip:0,7.5,dt);
     const want=reply?clamp((amp-.045)*1.30):0;
     lip+=(want-lip)*(1-Math.exp(-(want>lip?28:19)*dt));if(lip<.006)lip=0;
     const phrase=age%3.9,blink=(clock+1.75)%5.3;
     const blinkAmount=rise(blink,4.06,4.14)*(1-rise(blink,4.18,4.30));
     const grin=reply?rise(phrase,.05,.25)*(1-rise(phrase,1.52,1.76)):0;
-    beam+=(Math.max(blinkAmount,grin)-beam)*(1-Math.exp(-24*dt));
+    // These three quiet acts use a single cel for each blink, never the
+    // open iris and an opaque painted eyelid fading through one another.
+    if(singleLid(mode))beam=(nap?age>=.20:blinkAmount>=.55)?1:0;
+    else beam+=(Math.max(blinkAmount,grin)-beam)*(1-Math.exp(-24*dt));
 
     c.clearRect(0,0,N,N);c.drawImage(desk,0,0,N,N);
     // Same native head throughout: R + T only, never a Y scale or scanline warp.
     // The eye shifts first, then the head turns about the neck. The torso,
     // keyboard and computer stay registered at their own original positions.
     const down=1-up,breath=Math.sin(clock*1.65);
-    const angle=(.55-6.0*down+.10*breath)*Math.PI/180;
+    const angle=(.55-6.0*down+tilt+.10*breath)*Math.PI/180;
     c.save();c.translate(182-2.8*down,207+5.2*down-2.6*up+.34*breath);
     c.rotate(angle);c.translate(-182,-207);c.drawImage(head,0,0,N,N);
     drawGaze(c,1-sight);
     if(side>.002)lookLeft(c,side);
+    if(gazeUp>.002)lookUp(c,gazeUp);
     if(beam>.008){c.globalAlpha=beam;c.drawImage(face.eyes,137,157,91,47);c.globalAlpha=1}
     const mw=14.5+lip*9+beam*1.9,mh=1.6+lip*(12.3+beam);
     c.drawImage(face.mouth,180.8-mw/2,199.5-mh*.53,mw,mh);c.restore();

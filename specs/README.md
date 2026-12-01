@@ -1,6 +1,7 @@
 # 规格索引
 
 - [001 · 舞台与导播台改版](spec-001-broadcast-pages/spec.md)
+- [002 · 工位表演与弹幕队列](spec-002-stage-line/spec.md)
 
 涉及多页联动或改变用户行为时，复制 [_template](_template/) 到 `spec-编号-短名/`，按下面的顺序维护：
 
