@@ -12,50 +12,69 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+#[cfg(not(debug_assertions))]
+use tauri::Manager;
+
+#[cfg(debug_assertions)]
+const SERVICE_ENTRY: &str = "scripts/desktop-dev-service.mjs";
+#[cfg(not(debug_assertions))]
+const SERVICE_ENTRY: &str = "server.mjs";
 
 #[derive(Clone)]
 pub struct Paths {
+    node: PathBuf,
     service: PathBuf,
     runtime: PathBuf,
     actor: PathBuf,
 }
 impl Paths {
+    // A source build (including on Windows) never looks in packaged resources.
+    #[cfg(debug_assertions)]
+    pub fn new(_app: &AppHandle) -> Result<Self, String> {
+        let service = std::env::var_os("FISH_DESKTOP_DEV_SERVICE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));
+        if !service.join(SERVICE_ENTRY).is_file() {
+            return Err("未找到项目源码，请在项目目录运行 npm run dev。".into());
+        }
+        let node = std::env::var_os("FISH_DESKTOP_DEV_NODE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("node"));
+        let runtime = std::env::var_os("FISH_RUNTIME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| service.join(".runtime"));
+        let actor = std::env::var_os("FISH_ACTOR_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| service.join(".runtime/work-whale"));
+        Ok(Self {
+            node,
+            service,
+            runtime,
+            actor,
+        })
+    }
+
+    #[cfg(not(debug_assertions))]
     pub fn new(app: &AppHandle) -> Result<Self, String> {
         let runtime = app
             .path()
             .app_local_data_dir()
             .map_err(|e| e.to_string())?
             .join("runtime");
-        #[cfg(not(windows))]
-        #[cfg(debug_assertions)]
-        {
-            // On the source checkout, native developers can reuse the installed
-            // assets explicitly without pointing the shell at an existing server.
-            if let Some(source) = std::env::var_os("FISH_DESKTOP_DEV_SERVICE") {
-                let service = PathBuf::from(source)
-                    .canonicalize()
-                    .map_err(|e| e.to_string())?;
-                let runtime = std::env::var_os("FISH_RUNTIME")
-                    .map(PathBuf::from)
-                    .unwrap_or(runtime);
-                let actor = std::env::var_os("FISH_ACTOR_DIR")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| service.join(".runtime/work-whale"));
-                return Ok(Self {
-                    service,
-                    runtime,
-                    actor,
-                });
-            }
-        }
         let service = app
             .path()
             .resource_dir()
             .map_err(|e| e.to_string())?
             .join("service");
         let actor = service.join("actor");
+        let node = if cfg!(windows) {
+            service.join("node.exe")
+        } else {
+            PathBuf::from("node")
+        };
         Ok(Self {
+            node,
             service,
             runtime,
             actor,
@@ -66,7 +85,7 @@ impl Paths {
 pub struct Backend {
     pub port: Mutex<Option<u16>>,
     child: Mutex<Option<Child>>,
-    #[cfg(windows)]
+    #[cfg(all(windows, not(debug_assertions)))]
     installing: Mutex<Option<Child>>,
     pub windows: Mutex<()>,
 }
@@ -81,15 +100,14 @@ impl Backend {
         fs::create_dir_all(&paths.runtime).map_err(|e| format!("无法创建工位数据目录：{e}"))?;
         let log_path = paths.runtime.join("desktop-service.log");
         let mut log = File::create(&log_path).map_err(|e| format!("无法写入服务日志：{e}"))?;
-        let node = if cfg!(windows) {
-            paths.service.join("node.exe")
-        } else {
-            PathBuf::from("node")
-        };
-        let mut cmd = Command::new(node);
+        let mut cmd = Command::new(&paths.node);
         cmd.current_dir(&paths.service)
-            .arg(paths.service.join("server.mjs"))
+            .arg(paths.service.join(SERVICE_ENTRY))
             .env("FISH_DESKTOP", "1")
+            .env(
+                "FISH_DESKTOP_SOURCE",
+                if cfg!(debug_assertions) { "1" } else { "0" },
+            )
             .env("FISH_PORT", "0")
             .env("FISH_RUNTIME", &paths.runtime)
             .env("FISH_ACTOR_DIR", &paths.actor)
@@ -100,7 +118,7 @@ impl Backend {
         cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW: the program window is the only capture target
         let mut child = cmd
             .spawn()
-            .map_err(|e| format!("不能启动内置服务，请检查程序安装目录或重新安装。\n{e}"))?;
+            .map_err(|e| format!("启动本机服务失败（{}）：{e}", paths.node.display()))?;
         let output = child.stdout.take().ok_or("缺少服务输出管道")?;
         *self.child.lock().unwrap() = Some(child);
         let (tx, rx) = mpsc::sync_channel(1);
@@ -130,7 +148,7 @@ impl Backend {
     }
     pub fn stop(&self) {
         self.port.lock().unwrap().take();
-        #[cfg(windows)]
+        #[cfg(all(windows, not(debug_assertions)))]
         if let Some(mut installer) = self.installing.lock().unwrap().take() {
             Self::cancel_installer(&mut installer);
         }
@@ -150,7 +168,7 @@ impl Backend {
             }
         }
     }
-    #[cfg(windows)]
+    #[cfg(all(windows, not(debug_assertions)))]
     fn setup_signal(&self, record: &[u8]) -> Result<(), String> {
         self.child
             .lock()
@@ -162,7 +180,7 @@ impl Backend {
             .map_err(|e| format!("通知本机服务失败：{e}"))
     }
 
-    #[cfg(windows)]
+    #[cfg(all(windows, not(debug_assertions)))]
     fn cancel_installer(child: &mut Child) {
         if matches!(child.try_wait(), Ok(Some(_))) {
             return;
@@ -189,7 +207,7 @@ impl Backend {
         let _ = child.kill();
     }
 
-    #[cfg(windows)]
+    #[cfg(all(windows, not(debug_assertions)))]
     pub fn install(&self, paths: &Paths) -> Result<(), String> {
         {
             let mut task = self.installing.lock().unwrap();
@@ -199,7 +217,7 @@ impl Backend {
             self.setup_signal(b"FISH_SETUP START\n")?;
             let spawn = || -> Result<Child, String> {
                 if !paths.service.join("install-models.cmd").is_file() {
-                    return Err("缺少模型下载工具，请修复安装。".into());
+                    return Err("缺少声库下载工具，请修复安装。".into());
                 }
                 let cmd =
                     PathBuf::from(std::env::var_os("SystemRoot").ok_or("找不到 Windows 系统目录")?)
@@ -211,7 +229,7 @@ impl Backend {
                     .env("FISH_RUNTIME", &paths.runtime)
                     .creation_flags(0x00000010)
                     .spawn()
-                    .map_err(|e| format!("无法打开模型下载窗口：{e}"))
+                    .map_err(|e| format!("打开声库下载窗口失败：{e}"))
             };
             match spawn() {
                 Ok(child) => *task = Some(child),
@@ -234,27 +252,31 @@ impl Backend {
                 Ok(Some(status)) => Ok(status),
                 Err(e) => {
                     Self::cancel_installer(child);
-                    Err(format!("未能读取模型下载结果：{e}"))
+                    Err(format!("未能读取声库下载结果：{e}"))
                 }
             };
             task.take();
             // Serialize the terminal record with the next start. Exit 0 is emitted
-            // only after both resource installers have finished successfully.
+            // only after the voice installer has finished successfully.
             if status.as_ref().is_ok_and(|s| s.success()) {
                 return self.setup_signal(b"FISH_SETUP OK\n");
             }
             self.setup_signal(b"FISH_SETUP FAILED\n")?;
             return match status?.code() {
-                Some(21) => Err("请安装 Microsoft Visual C++ v14 x64 运行库，再点「下载模型」。\nhttps://aka.ms/vc14/vc_redist.x64.exe".into()),
+                Some(21) => Err("请安装 Microsoft Visual C++ v14 x64 运行库，再下载温柔声库。\nhttps://aka.ms/vc14/vc_redist.x64.exe".into()),
                 Some(22) => Err("软件内置的 Python 环境不完整，请重新运行大肥鱼安装包修复。".into()),
-                Some(1) => Err(format!("模型安装未完成。详情见：\n{}", paths.runtime.join("model-install.log").display())),
+                Some(1) => Err(format!("声库安装未完成。详情见：\n{}", paths.runtime.join("voice-install.log").display())),
                 _ => Ok(()), // Closing the download console cancels it; settings offers retry.
             };
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(debug_assertions)]
     pub fn install(&self, _paths: &Paths) -> Result<(), String> {
-        Err("资源准备工具仅在 Windows 安装包中提供。".into())
+        Err("请在项目目录运行 npm run setup:voice 安装温柔声库。".into())
+    }
+    #[cfg(all(not(windows), not(debug_assertions)))]
+    pub fn install(&self, _paths: &Paths) -> Result<(), String> {
+        Err("此版本请按照 README 安装温柔声库。".into())
     }
 }
 #[cfg(test)]

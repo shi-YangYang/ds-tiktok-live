@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {mkdtemp,rm,stat} from 'node:fs/promises';
+import {mkdtemp,rm,stat,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {makeConfiguredBrain} from '../src/model-settings.mjs';
+import {makeReplyRouter} from '../src/reply-router.mjs';
 
 const root=await mkdtemp(join(tmpdir(),'whalewave-model-')),file=join(root,'settings.json');
-const local={state:{label:'未加载',error:''},ready:async()=>{},answer:async s=>'local:'+s};
 const calls=[],key='fixture-key-only';
 let allowB=true;
 const mock=http.createServer(async(req,res)=>{
@@ -25,22 +25,39 @@ const mock=http.createServer(async(req,res)=>{
 await new Promise(ok=>mock.listen(0,'127.0.0.1',ok));
 const origin='http://127.0.0.1:'+mock.address().port,baseUrl=origin+'/v1';
 try {
-  const m=makeConfiguredBrain(file,local);
-  assert.equal(m.settings().mode,'local');assert.equal(await m.answer('hello'),'local:hello');
+  const dormant=JSON.stringify({mode:'local',baseUrl,apiKey:key,model:'desk-a',verified:true});
+  await writeFile(file,dormant);
+  const m=makeConfiguredBrain(file);
+  assert.deepEqual(m.settings(),{mode:'api',baseUrl:'https://api.deepseek.com',model:'',hasKey:false});
+  assert.equal(m.state.phase,'unconfigured');assert.equal(await readFile(file,'utf8'),dormant);
+  const trial=makeReplyRouter(m,({text})=>'试播：'+text),prod=makeReplyRouter(m);
+  assert.equal(trial.state('local').provider,'development-preview');
+  assert.equal(trial.state('watching').phase,'unconfigured');
+  assert.equal(await trial.answer({source:'trial',text:'早'},'local'),'试播：早');
+  for(const [router,source,phase] of [[prod,'trial','local'],[trial,'douyin','local'],[trial,'trial','watching']]){
+    await assert.rejects(()=>router.answer({source,text:'hello'},phase),/配置云端 API/);
+  }
+  assert.equal(calls.length,0);
   const form={mode:'api',baseUrl,apiKey:key,model:'desk-a'};
   assert.deepEqual(await m.list({...form,model:''}),{models:['desk-a','desk-b']});
   assert.deepEqual(await m.test(form),{ok:true,model:'desk-a'});
-  assert.equal(m.settings().mode,'local'); // Neither action saves the draft.
+  assert.equal(m.state.phase,'unconfigured'); // Neither action saves the draft.
   assert.deepEqual(m.save(form),{mode:'api',baseUrl,hasKey:true,model:'desk-a'});
-  assert.equal(m.state.label,'API 已连接');
+  assert.equal(m.state.phase,'ready');
+  assert.equal(makeConfiguredBrain(file).state.phase,'ready');
+  assert.equal(trial.state('local').provider,'api');
   const other={...form,model:'desk-b'};
-  await m.test(other);assert.equal(m.state.label,'API 已连接'); // Testing B must not relabel live A.
+  await m.test(other);assert.equal(m.state.phase,'ready'); // Testing B must not relabel live A.
   allowB=false;
-  await assert.rejects(()=>m.test(other),/401/);assert.equal(m.state.label,'API 已连接');
+  await assert.rejects(()=>m.test(other),/401/);assert.equal(m.state.phase,'ready');
   m.save(other);assert(m.state.error.includes('401')); // A failed retest supersedes an older success.
+  await assert.rejects(()=>trial.answer({source:'trial',text:'失败不能伪装成功'},'local'),/401/);
+  assert.notEqual(makeConfiguredBrain(file).state.phase,'ready');
   m.save(form);
-  const restored=makeConfiguredBrain(file,local);
+  const restored=makeConfiguredBrain(file);
+  assert.equal(restored.state.phase,'configured');
   assert.equal(await restored.answer('你在忙什么？'),'来自海底的答复。');
+  assert.equal(makeConfiguredBrain(file).state.phase,'ready');
   assert.deepEqual(calls.at(-1).body.messages.map(x=>x.role),['system','user']);
   assert.equal(calls.at(-1).body.messages[1].content,'你在忙什么？');
   assert.equal(calls.at(-1).body.stream,false);
@@ -53,8 +70,8 @@ try {
   assert(!calls.some(x=>x.path==='/should-not-follow'));
   await assert.rejects(()=>restored.list({baseUrl:'http://api.example.org'}),/HTTPS/);
   await assert.rejects(()=>restored.list({baseUrl:'https://invalid.invalid/?key=fixture'}),/参数/);
-  assert.equal(restored.save({mode:'local'}).hasKey,true);assert.equal(await restored.answer('x'),'local:x');
+  assert.throws(()=>restored.save({mode:'local'}),/仅支持云端 API/);
   assert.equal(restored.save({mode:'api',apiKey:''}).hasKey,false);
   if(process.platform!=='win32')assert.equal((await stat(file)).mode&0o777,0o600);
-  console.log('PASS: model discovery, selected-model probe, live reply routing, saved mode/key, host-bound credentials and redacted errors (local HTTP fixture).');
+  console.log('PASS: cloud-only replies; inactive legacy config preserved, saved verification restored, source-only trial isolated; discovery, probe, credentials and errors checked against loopback API.');
 }finally{await new Promise(ok=>mock.close(ok));await rm(root,{recursive:true,force:true});}

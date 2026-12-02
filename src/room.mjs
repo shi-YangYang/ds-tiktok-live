@@ -126,30 +126,34 @@ export function findBrowser(){
 }
 export const chromePath=findBrowser();
 export function makeRoom(runtime,emit,onChat,onGift) {
-  let ctx,serial=0,info={phase:'local',url:'',received:0,detail:'本地试播'}, changing=false;
+  let ctx,serial=0,info={phase:'local',url:'',received:0,giftReceived:0,detail:'本地试播'}, changing=false;
   const set=(patch)=>{info={...info,...patch};emit();};
   async function disconnect(){
     ++serial;const old=ctx;ctx=null;
-    set({phase:'local',url:'',received:0,detail:'本地试播'});await old?.close().catch(()=>{});
+    set({phase:'local',url:'',received:0,giftReceived:0,detail:'本地试播'});await old?.close().catch(()=>{});
   }
   async function connect(value) {
     const url=roomURL(value); if(changing)throw Error('正在切换直播间');
     changing=true;
+    const my=++serial,previous=ctx;ctx=null;
     try {
-      await disconnect();const my=serial;
-      set({phase:'opening',url,received:0,detail:'正在打开抖音直播间'});
+      if(previous){await previous.close().catch(()=>{});if(my!==serial)return;}
+      set({phase:'opening',url,received:0,giftReceived:0,detail:'正在打开抖音直播间'});
       const executablePath=findBrowser();
       if(!executablePath||!existsSync(executablePath))throw Error('未找到弹幕浏览器，请安装 Microsoft Edge（Windows）或 Google Chrome，或设置 CHROME_PATH');
-      ctx=await chromium.launchPersistentContext(join(runtime,'room-profile'),{executablePath,headless:false,viewport:{width:1180,height:800},args:['--mute-audio','--no-first-run']});
-      const c=ctx,page=c.pages()[0] || await c.newPage();
+      const c=await chromium.launchPersistentContext(join(runtime,'room-profile'),{executablePath,headless:false,viewport:{width:1180,height:800},args:['--mute-audio','--no-first-run']});
+      if(my!==serial){await c.close().catch(()=>{});return;}
+      ctx=c; const page=c.pages()[0] || await c.newPage();
       const matches=(u)=>{try{return roomURL(u)===url;}catch{return false;}};
       c.on('close',()=>{if(my===serial)set({phase:'closed',detail:'弹幕窗口已关闭'});});
       await page.exposeBinding('fishRead',({frame},e)=>{
         if(my!==serial||frame!==page.mainFrame()||!matches(frame.url()))return;
         if(e?.kind==='state'){set({phase:e.visible?'watching':'waiting',detail:e.visible?'已找到弹幕区':'等待可见的直播弹幕区'});return;}
         if(e?.kind==='gift'){
-          if(typeof e.user==='string'&&e.user.trim()&&typeof e.gift==='string'&&e.gift.trim()&&Number.isInteger(e.count)&&e.count>0&&e.count<=99999)
+          if(typeof e.user==='string'&&e.user.trim()&&typeof e.gift==='string'&&e.gift.trim()&&Number.isInteger(e.count)&&e.count>0&&e.count<=99999){
+            set({phase:'watching',giftReceived:info.giftReceived+1,detail:'已收到礼物'});
             onGift?.({source:'douyin',room:url,id:typeof e.id==='string'&&e.id?e.id:randomUUID(),user:e.user,gift:e.gift,count:e.count});
+          }
           return;
         }
         if(e?.kind!=='chat'||typeof e.text!=='string'||typeof e.user!=='string')return;
@@ -161,7 +165,7 @@ export function makeRoom(runtime,emit,onChat,onGift) {
       page.on('framenavigated',f=>{if(my===serial&&f===page.mainFrame())set({phase:'waiting',detail:'等待可见的直播弹幕区'});});
       await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
       await mount();
-    } catch(e){set({phase:'error',detail:'直播间未接通：'+String(e.message).split('\n')[0]});throw e;}
+    } catch(e){if(my!==serial)return;set({phase:'error',detail:'直播间未接通：'+String(e.message).split('\n')[0]});throw e;}
     finally {changing=false;}
   }
   return {get state(){return info;},connect,disconnect};

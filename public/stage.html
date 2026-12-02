@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <title>大肥鱼的摸鱼工位 · 舞台</title>
-  <link rel="icon" type="image/svg+xml" href="/assets/deepseek.svg">
+  <title>大肥鱼</title>
+  <link rel="icon" type="image/png" href="/assets/feiyu-mark.png">
   <style>
     * { box-sizing: border-box; }
     html, body, main, figure { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; }
@@ -15,7 +15,7 @@
     figure { position: relative; overflow: hidden; border-radius: 12px; }
     .window-capture figure { border-radius: 0; }
     canvas { display: block; width: 100%; height: 100%; }
-    #unlock { position: absolute; right: calc(var(--card-margin) + 5px); top: calc(var(--card-margin) + 2px); display: inline-flex; align-items: center; gap: .42em;
+    #unlock { position: absolute; left: max(var(--card-margin),env(safe-area-inset-left)); bottom: max(var(--card-margin),env(safe-area-inset-bottom)); display: inline-flex; align-items: center; gap: .42em;
       border: 1px solid #d6e6d5; border-radius: 2em; padding: .22em .72em;
       white-space: nowrap; color: #11353a; background: #fff8e8; font: 650 clamp(10px,min(2.5vw,1.5vh),17px) "PingFang SC",sans-serif;
       box-shadow: 0 2px 8px #06192155; cursor: pointer; }
@@ -23,17 +23,6 @@
     #unlock:hover { background: #d7f1e5; }
     #unlock:focus-visible { outline: 3px solid #b3f1dc; outline-offset: 3px; }
     #unlock svg { width: 1em; height: 1em; }
-    #open-settings {position:absolute; z-index:1; right:max(12px,env(safe-area-inset-right)); bottom:max(12px,env(safe-area-inset-bottom));
-      display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:68px; min-height:38px; padding:0 11px;
-      border:1px solid #fffae15c; border-radius:20px; color:#fffaf0; background:#16373bed; box-shadow:0 2px 7px #172c2d35;
-      text-decoration:none; font:600 13px/1 "Microsoft YaHei","PingFang SC",sans-serif; cursor:pointer; transition:opacity .16s;}
-    #open-settings svg {width:16px; height:16px}
-    #open-settings:hover {background:#17494a}
-    #open-settings:focus-visible {outline:3px solid #a9f5d7; outline-offset:2px}
-    /* Visible throughout rehearsal. While reading a live room, leave the feed
-       clean unless the operator points at this corner or tabs to the link. */
-    @media(hover:hover) and (pointer:fine) {#open-settings[data-live]:not(:hover):not(:focus-visible) {opacity:0}}
-    @media(prefers-reduced-motion:reduce) {#open-settings {transition:none}}
     [hidden] { display: none !important; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   </style>
@@ -41,17 +30,12 @@
 <body>
   <main><figure>
     <canvas id="scene" width="1080" height="1920" aria-label="大肥鱼在工位敲代码、偷偷玩游戏，读到弹幕就抬头回答"></canvas>
-    <a id="open-settings" href="/desktop-ui/open-settings" target="_self" title="打开直播设置（独立窗口）" aria-label="打开直播设置" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="m9.6 3 .6-1h3.6l.7 2.4 1.6.9 2.4-.6 1.8 3.1-1.7 1.8v2l1.7 1.8-1.8 3.1-2.4-.6-1.6.9-.7 2.4h-3.6l-.7-2.4-1.6-.9-2.4.6-1.8-3.1 1.7-1.8v-2L3.7 7.8l1.8-3.1 2.4.6 1.6-.9z" transform="translate(0 1)"/><circle cx="12" cy="11.6" r="3"/>
-      </svg>设置
-    </a>
     <button type="button" id="unlock" hidden>
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M2 6h3l4-3v10l-4-3H2zM11 5.5a3.5 3.5 0 010 5M13 3a7 7 0 010 10" stroke-width="1.5"/>
       </svg>开启播音
     </button>
-    <figcaption class="sr"><span id="workSummary"></span><span>AI 虚拟主播</span><p id="giftGuide" aria-live="polite" aria-atomic="true"></p><ol id="waitingList" aria-label="等待回答的弹幕"></ol><span id="currentStatus"></span><span id="question"></span><span id="answer" aria-hidden="true"></span><span id="utterance" aria-live="polite" aria-atomic="true"></span></figcaption>
+    <figcaption class="sr"><span id="workSummary"></span><span id="hostIdentity">AI 虚拟主播</span><p id="giftGuide" aria-live="polite" aria-atomic="true"></p><ol id="waitingList" aria-label="等待回答的弹幕"></ol><span id="currentStatus"></span><span id="question"></span><span id="answer" aria-hidden="true"></span><span id="utterance" aria-live="polite" aria-atomic="true"></span></figcaption>
   </figure></main>
   <script type="module" src="/stage.js"></script>
 </body>

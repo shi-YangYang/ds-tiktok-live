@@ -4,57 +4,64 @@
 
 Big Fat Fish alternates between writing code and sneaking in a round of *Pearl Dive* on her second monitor. When a viewer sends a message, she pauses, looks up and answers in Mandarin. Captions follow her voice, then she picks up where she left off. Near the end of a focus period she stops typing to review the code line by line. At the end of a break she may tilt her head in thought or nod off.
 
-![Two frames from the same broadcast: coding on the left, playing Pearl Dive on the right](preview/desk-shift.jpg)
+[Stage screenshot](preview/stage-cloud.png) · [Settings screenshot](preview/settings-cloud.png)
 
-**Whose turn is it?** The message Big Fat Fish is answering stays at the top of the list on the left, just below the work card. Waiting messages follow in order, with a count for any that don't fit. Only her reply appears in the center, a few characters at a time as she speaks. [See three messages arriving together](preview/queue-left.png).
+**Whose turn is it?** The message Big Fat Fish is answering stays at the top of the list on the left, just below the work card. Waiting messages follow in order, with a count for any that don't fit. Only her reply appears in the center, a few characters at a time as she speaks.
 
 **How does the pay meter work?** While a stage or its console preview is open, each second of focus earns one fictional fish coin toward a daily goal of 3,600. Breaks count as visits, not paid time; reading, speaking and closing all stages also pause earnings. All windows share the same tally. Reopening resumes the same day's shift, and the totals reset at local midnight. The coins have no monetary value.
 
-**Gift reactions.** 小心心 gets a head tilt and floating hearts, 玫瑰 a flower to smell, and 墨镜 a quick switch back to coding. The desk chalkboard lists all three. Each comes with a prerecorded gentle-voice line, so a gift needs no model download or live synthesis. The current reply always finishes first; queued gifts then play in arrival order before chat resumes. Other gifts are ignored. To listen locally, open the stage with sound, choose a gift under “本机试播 → 礼物” and click “模拟送礼”.
+**Gift reactions.** 小心心 gets a head tilt and floating hearts, 玫瑰 a flower to smell, and 墨镜 a quick switch back to coding. The desk chalkboard lists all three. Each comes with a prerecorded gentle-voice line, so a gift needs no model download or live synthesis. The current reply always finishes first; queued gifts then play in arrival order before chat resumes. Other gifts are ignored. To listen locally, open the stage with sound, choose a gift under “本机试播 → 试播礼物” and click “模拟送礼”.
 
 ## Windows desktop edition (x64)
 
 1. Run `WhaleWave-1.0.0-windows-x64-setup.exe`. The app includes Node and uses WebView2 (the installer downloads the runtime if missing). Only **直播设置** (Settings) opens at launch. Select **显示大肥鱼** in its upper-right corner to open **【大肥鱼】**, the separate stage window for capture.
-2. The character and a private 64-bit Python runtime are included. **No separate Python installation or PATH changes are needed.** For spoken replies, select **下载模型** in Settings. If prompted about a missing DLL, install the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). The first run downloads the chat model (about 1.12 GB), gentle voice assets (about 5.4 GB), and Python dependencies. Keep Settings open: when installation finishes, the app loads the models automatically. Once the local reply and speech indicators show **可用**, send a test message in **本机试播**. If loading fails, **重新加载** retries without another download.
-3. In Douyin Live Companion use the portrait canvas and **Add source → [Window Capture](https://streamingtool.douyin.com/docs/guide_window) → 【大肥鱼】**. Do not capture the display, Settings or the Edge/Chrome chat reader. Keep the stage open, not minimized. For native-resolution capture choose **1080 × 1920**; choose **适应屏幕** to fit it back onto the monitor.
+2. In **回复模型**, enter your cloud API URL, key and model ID, test the connection and save. Download the gentle voice pack from Settings (about 5.43 GB plus inference dependencies). A private Python runtime is included, and the voice loads without a restart. The single **已准备** badge means both replies and speech are ready. For missing DLLs, install the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+3. In Douyin Live Companion use the portrait canvas and **Add source → [Window Capture](https://streamingtool.douyin.com/docs/guide_window) → 【大肥鱼】**. Do not capture the display or Settings. Keep the stage open, not minimized. For native-resolution capture choose **1080 × 1920**; choose **适应屏幕** to fit it back onto the monitor.
 4. Check audio separately: send a test message, check the mixer and listen to a short local recording. Capture the sound **once**. You still start the actual broadcast in Live Companion. Remembering a room in Settings does not connect to it automatically.
 
-Select **【关闭大肥鱼】** to close just the stage. Settings stays open so you can show it again. **Closing Settings closes the stage and exits the app.** Settings shows the writable data directory. To build on Windows, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), 64-bit Node 22.17+ and Rust MSVC, then run `npm ci` and `npm run desktop:build`. The installer appears in `dist/`.
+Select **关闭大肥鱼** to close just the stage. Settings stays open so you can show it again. **Closing Settings closes the stage and exits the app.** Settings shows the writable data directory. To build on Windows, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), 64-bit Node 22.17+ and Rust MSVC, then run `npm ci` and `npm run desktop:build`. The installer appears in `dist/`.
 
 ### Choose a reply model
 
-Settings → **回复模型** uses local Qwen by default. To use a compatible API, enter its base URL and key, fetch the available model IDs and select one, or enter an ID yourself. **测试回复** requests one short reply from that model without sending anything to the stage. Save to use the model for incoming chat. In API mode, viewer messages go to the chosen service; voice synthesis still runs locally. Switch back to the local model for offline replies. The key is stored in the local app data directory and is not shown in Settings; do not share `model-settings.json`.
+Production chat uses only your configured cloud API. Enter the base URL and key, fetch the model IDs or type one, then test the connection and save. Testing sends a short request but does not put the reply on stage. Viewer messages go to that service; voice synthesis stays on your machine. The stored key is not shown in Settings. Do not share the app’s `model-settings.json`.
 
-## Rehearse in a browser on macOS
+## Develop in the native Tauri window
 
-Use an Apple Silicon Mac with Node.js 22.17 or later, Python 3.11 or 3.12, and Google Chrome. From the project directory:
+Install Node.js 22.17+, Rust and the [Tauri prerequisites for your OS](https://v2.tauri.app/start/prerequisites/). From the project directory:
 
 ```sh
 npm ci
-npm run setup
-npm run main
+npm run dev
 ```
 
-For development, use `npm run dev` instead of `npm run main` to restart the service automatically when server code changes.
+This opens the native Settings window, not a browser. Select **显示大肥鱼** to show the separate stage; **关闭大肥鱼** closes just the stage. Closing Settings exits both. The development service takes a free local port, leaving port 17871 available for OBS. Existing gentle voice assets in `.runtime/` are reused.
 
-The first setup downloads the character animations, the chat model (about 1.12 GB) and the voice pack (about 5.4 GB), then prepares the HD animation frames locally. After setup, rehearsals work offline without an API key.
+Changes to Settings components rebuild automatically. Press F5 or ⌘/Ctrl+R to refresh the window. For Node service changes, close Settings and run `npm run dev` again.
+
+Stage poses and three gift recordings are included. To speak new replies, install Python 3.11/3.12 and run `npm run setup:voice` (or `py -3.12 scripts/setup_gentle.py` on Windows). Skip this if C3/N10 is installed. Without a cloud API, only the native development window can produce rehearsal replies for local test messages. Real rooms, the installer and `npm run main` never use rehearsal replies.
+
+## Browser capture / OBS
+
+Run `npm run main` for a stable local URL. This starts the web service without a desktop window.
 
 1. Open the [operator console](http://127.0.0.1:17871/studio) and wait for the voice to be ready. The preview here is muted.
 2. Open the [stage with sound](http://127.0.0.1:17871/stage). Click **开启播音** if the browser asks you to enable audio. Alternatively, run `npm run studio` in a second terminal: this opens the **stage window**, not the console.
-3. Enter a nickname and a test message in the console, then send it. Big Fat Fish generates a reply, synthesizes the whole utterance and reveals the captions as she speaks. Test messages are not posted to Douyin.
+3. Enter a nickname and a test message in the console, then select **试发弹幕**. Big Fat Fish generates a reply, synthesizes the whole utterance and reveals the captions as she speaks. Test messages are not posted to Douyin.
 
 ## Use it with Douyin
 
 - Capture the **stage**, not the console, in Douyin Live Companion or OBS. For an OBS browser source, use the stage URL and set it to **1080 × 1920**. If OBS captures audio from the source, don't capture that same sound through desktop audio.
-- Start your broadcast on Douyin, then enter your `https://live.douyin.com/<number>` URL or numeric room ID in the console. Keep the dedicated Chrome window open and sign in there if prompted.
-- Once connected, the app reads newly visible text messages from that room and answers in order, one voice at a time. It holds up to 20 pending messages and skips ones waiting longer than 90 seconds. A newly visible gift-tray notice must identify the sender and gift; hidden or animation-only gifts may be missed. Chat text is never treated as a gift. Local test messages and simulated gifts are disabled until you disconnect.
+- Start your broadcast on Douyin, enter your numeric room ID or `https://live.douyin.com/<number>` in **直播间**, then select **连接直播间**. By default, **直连消息流** connects from the local app without opening a browser or installing a separate chat reader. **等待首条互动** means no chat or gift has arrived yet. The console counts chat and gift events separately.
+- **Direct mode has not been verified in a real Douyin room.** It stops if Douyin requests a login or an additional signature, or denies the connection. To use the browser instead, select **网页读取** yourself, reconnect and keep its Edge/Chrome window open. This mode reads visible messages and gift notices with an identifiable sender; animation-only gifts can be missed.
+- Local test messages and simulated gifts are disabled until you disconnect. Chat replies play in order, with at most 20 messages queued; messages waiting longer than 90 seconds are skipped. Supported gifts take priority after the current reply finishes. Mentioning a gift in chat does not trigger a reaction.
 
 The console connects to chat; it does not start a broadcast or send a video stream to Douyin.
 
 ## Credits and licensing
 
 - **Character:** [Desk whale girl by yanzwzz](https://github.com/yanzwzz/dsh-whale-girl-pet/tree/53e9ab8e2c779f4c0feb902cfa940c098c83d228). Setup uses [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/blob/master/docs/anime_video_model.md) to turn the original 360 × 360 animations into transparent 1080 × 1080 assets. The stage animates two bundled transparent HD poses, without decoding alpha video or running the upscaler during a broadcast.
-- **Voice:** [FeiyuVoice-CosyVoice3 by Esmerubphire](https://huggingface.co/Esmerubphire/FeiyuVoice-CosyVoice3), using the gentle C3 voice and N10 reference. Original audio material: 星落落_oi. Qwen2.5 generates replies locally. To reinstall just the voice, run `npm run setup:voice`; for CPU synthesis, use `FISH_VOICE_DEVICE=cpu npm run main`.
+- **Icon:** Settings and the desktop app use the same newly generated portrait, based on the stage character.
+- **Voice:** [FeiyuVoice-CosyVoice3 by Esmerubphire](https://huggingface.co/Esmerubphire/FeiyuVoice-CosyVoice3), using the gentle C3 voice and N10 reference. Original audio material: 星落落_oi. Only the files needed for the gentle voice are downloaded, including the original initialization weights. The app uses the publisher’s full-precision model and unmodified reference recording. To reinstall just the voice, run `npm run setup:voice`; for CPU synthesis, use `FISH_VOICE_DEVICE=cpu npm run main`.
 - **Classic character:** Run `npm run setup:classic`, then open the [classic stage](http://127.0.0.1:17871/stage?skin=classic). The model is by [狐宫静](https://www.bilibili.com/video/BV1yvaT65EGk/); consult the [original asset terms](https://github.com/Alps-Link/deepseek-whale-Desktop-pet/blob/ab170927c3ec66310c52240b301928fdb111af06/LICENSE-Live2D.txt). Cubism Core belongs to Live2D Inc.
 - The code is [MIT licensed](LICENSE). Models and voice assets are downloaded separately; the code license does not grant commercial rights to the character or voice.
 

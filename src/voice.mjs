@@ -4,6 +4,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { bundledWindows as bundled } from './desktop-setup.mjs';
 export function wavDuration(buf) {
   if (buf.toString('ascii',0,4) !== 'RIFF' || buf.toString('ascii',8,12) !== 'WAVE') throw Error('播音文件格式错误');
   let rate = 0, bytes = 0;
@@ -19,7 +20,6 @@ export function wavDuration(buf) {
 const N10='d6f6365b66bc14f26def0f281beb2bd1db6392b76150b990603d04e34e364356';
 const C3='69f43bd545131c30e98947fb360ea8b4dc9916d8e83dded7757c7ea4f5a24970';
 function validated(v){return v?.style==='gentle'&&v.candidate==='C3'&&v.referenceSha256===N10&&v.checkpointSha256===C3&&v.sampleRate===24000;}
-const bundled=process.platform==='win32'&&process.env.FISH_DESKTOP==='1';
 const voiceEnv=runtime=>join(runtime,bundled?'feiyu-desktop-env':'feiyu-env');
 const voicePython=runtime=>join(voiceEnv(runtime),process.platform==='win32'?'Scripts/python.exe':'bin/python');
 export function voiceEnvReady(base,runtime){
@@ -48,7 +48,7 @@ export function makeGentleVoice(base,runtime,changed){
         if(child!==proc)return;child=null;boot=null;phase='error';meta=null;problem=message;clearTimeout(timer);
         for(const x of jobs.values())x.reject(Error(message));jobs.clear();reject(Error(message));changed();
       }
-      proc.once('error',e=>die(e.code==='ENOENT'?(process.env.FISH_DESKTOP==='1'?'语音模型未安装。':'请先运行 npm run setup:voice 安装温柔声库'):e.message));
+      proc.once('error',e=>die(e.code==='ENOENT'?(bundled?'语音模型未安装。':'请按 README 安装温柔声库。'):e.message));
       proc.once('exit',(code,sig)=>{die('C3 进程退出：'+(sig||code));});
       const lines=createInterface({input:proc.stdout});
       lines.on('line',line=>{

@@ -1,6 +1,10 @@
+// Windows source development uses the project environment, not the installer's runtimes.
+export const bundledWindows = process.platform === 'win32' && process.env.FISH_DESKTOP === '1'
+  && process.env.FISH_DESKTOP_SOURCE !== '1';
+
 // Only the desktop parent can announce a completed install, on its private stdin.
 // Files on disk are an installation check, not a successful model load.
-export function makeDesktopSetup({inventory, brain, voice, changed}) {
+export function makeDesktopSetup({inventory, voice, changed}) {
   let revision = 0, state = {phase:'idle', error:'', retry:null};
   function set(phase, error='', retry=null) {
     state = {phase, error, retry}; changed();
@@ -11,31 +15,17 @@ export function makeDesktopSetup({inventory, brain, voice, changed}) {
     let files;
     try { files = await inventory(); }
     catch {
-      if (rev === revision) set('failed','模型文件检查失败。','install');
+      if (rev === revision) set('failed','声库文件检查失败。','install');
       return;
     }
     if (rev !== revision) return;
-    const needLocal = brain.state.mode === 'local';
-    const complete = files.voiceInstalled && (!needLocal || files.model);
-    if (!startup && !complete) {
-      set('failed','模型文件不完整。','install');
+    if (!files.voiceInstalled) {
+      if (startup) set('idle'); else set('failed','声库文件不完整。','install');
       return;
     }
-    if (startup && complete) set('loading');
-    // On a partial first install, keep any usable half (e.g. voice for an API) available.
-    const [reply, speech] = await Promise.allSettled([
-      needLocal && files.model ? brain.ready() : undefined,
-      files.voiceInstalled ? voice.warm() : undefined
-    ]);
-    if (rev !== revision) return; // a newer install owns the status
-    if (!complete) { set('idle'); return; }
-    const badReply = brain.state.mode === 'local' && reply.status === 'rejected';
-    if (badReply || speech.status === 'rejected') {
-      const which = [badReply && '回复模型', speech.status === 'rejected' && '语音模型'].filter(Boolean).join('、');
-      set('failed',which+'加载失败。','load');
-    } else {
-      set('ready');
-    }
+    if (startup) set('loading');
+    try{await voice.warm();if(rev===revision)set('ready');}
+    catch{if(rev===revision)set('failed','温柔声库加载失败。','load');}
   }
   return {
     get state() { return state; },
@@ -45,7 +35,7 @@ export function makeDesktopSetup({inventory, brain, voice, changed}) {
         ++revision; set('installing');
       } else if (state.phase === 'installing') {
         if (line === 'FISH_SETUP OK') void activate();
-        if (line === 'FISH_SETUP FAILED') { ++revision; set('failed','模型安装未完成。','install'); }
+        if (line === 'FISH_SETUP FAILED') { ++revision; set('failed','温柔声库安装未完成。','install'); }
       }
     },
     retryLoad() {

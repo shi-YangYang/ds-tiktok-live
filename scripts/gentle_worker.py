@@ -1,6 +1,6 @@
 """Local worker for the publisher's exact C3 checkpoint and N10 zero-shot recipe."""
 from pathlib import Path
-import contextlib, gc, hashlib, json, logging, os, re, sys, time, traceback
+import contextlib, hashlib, json, logging, os, re, sys, time, traceback
 ROOT=Path(__file__).resolve().parents[1];RUNTIME=Path(os.environ.get('FISH_RUNTIME') or ROOT/'.runtime');PACK=RUNTIME/'feiyu-gentle';SRC=RUNTIME/'feiyu-engine'/'CosyVoice'
 OUT=RUNTIME/'gentle-audio';OUT.mkdir(exist_ok=True);wire=sys.stdout
 def event(obj):
@@ -25,17 +25,16 @@ def main():
  from cosyvoice.utils.common import set_all_random_seed
  logging.getLogger().setLevel(logging.WARNING)
  torch.set_num_threads(int(os.environ.get('FISH_VOICE_THREADS','4')));torch.set_num_interop_threads(1)
- voice=AutoModel(model_dir=str(model),fp16=False,load_trt=False,load_vllm=False);voice.model.llm.eval()
+ if opts['fp16'] is not False or opts['stream'] is not False or opts['speed']!=1.0:raise ValueError('温柔版发行配方不匹配')
+ # Use the publisher’s loader and inference methods without patching any model layers.
+ voice=AutoModel(model_dir=str(model),fp16=False,load_trt=False,load_vllm=False)
  prompt=opts['prompt_prefix']+g['reference_text'];speaker='feiyu-gentle-C3-N10'
  with torch.inference_mode():
   set_all_random_seed(opts['seed'])
   normalized=voice.frontend.text_normalize(prompt,split=False,text_frontend=True)
   voice.add_zero_shot_spk(normalized,str(ref),speaker)
- # Only this speaker is served. The reusable frontend tensors retain the real N10 conditioning.
- del voice.frontend.speech_tokenizer_session,voice.frontend.campplus_session;gc.collect()
  from gentle_audio import clean_utterance
- from gentle_accel import configure
- backend,release_buffers=configure(voice)
+ backend='CosyVoice3 · '+('CUDA' if torch.cuda.is_available() else 'CPU')+' FP32'
  meta={'engine':'FeiyuVoice-CosyVoice3','style':'gentle','candidate':'C3','reference':'gentle_N10.wav','referenceSha256':g['reference_sha256'],'checkpointSha256':g['llm_sha256'],'release':package['version'],'backend':backend,'sampleRate':voice.sample_rate}
  event({'event':'ready','voice':meta})
  for line in sys.stdin:
@@ -51,7 +50,6 @@ def main():
    if not np.isfinite(a).all() or len(a)<2400 or peak<.0001:raise ValueError('C3 返回了空的或无效的音频')
    a=clean_utterance(a,sr);peak=float(np.max(np.abs(a)))
    sf.write(OUT/(i+'.wav'),a*min(1.,.98/max(peak,1e-7)),sr,subtype='PCM_16')
-   release_buffers()
    event({'event':'audio','id':i,'voice':meta,'peak':round(peak,4),'computeMs':round((time.monotonic()-start)*1000)})
   except Exception as e:
    traceback.print_exc(file=sys.stderr);event({'event':'error','id':req.get('id'),'error':str(e)})

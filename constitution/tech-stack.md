@@ -3,12 +3,14 @@
 | 位置 | 负责什么 |
 | --- | --- |
 | `server.mjs` | Node.js HTTP 服务（默认 `127.0.0.1:17871`）；静态资源白名单、队列、SSE 状态与临时 WAV。新增网页资源须确认路由可达。 |
-| `public/` | 原生 HTML/CSS/ES modules。舞台使用 Canvas 2D 与 Web Audio；`work-whale.js` 驱动默认角色，`avatar.js` 对应可选旧皮肤。导播台用同一舞台做静音监看。 |
-| `src/room.mjs` | Playwright 驱动专用 Chrome 窗口，读取目标直播间网页上新出现的可见文字弹幕。 |
-| `src/brain.mjs`、`src/voice.mjs` | node-llama-cpp 调用本地 Qwen；通过常驻 Python 进程合成 FeiyuVoice 温柔 C3、N10 参考音。先得到完整音频，再由舞台播放。 |
+| `public/` | 舞台使用 Canvas 2D 与 Web Audio；`work-whale.js` 驱动默认角色，`avatar.js` 对应可选旧皮肤。导播台用同一舞台做静音监看。 |
+| `public/settings/` | `app.js` 组装页面，`components/` 放直播间、试播、模型等业务组件，`services/` 放接口、状态和桌面窗口桥接，`theme.css` 统一主题。React、Ant Design、beUI 控件由 esbuild 打入本地 `bundle/`，舞台不加载它们。 |
+| `src-tauri/` | Tauri 负责设置和舞台窗口、私有回环服务及退出清理。开发从工作区运行；Windows x64 安装包自带 Node 和 Python。 |
+| `src/room-direct.mjs`、`src/room.mjs` | 默认由本机 Node 进程通过 WebSocket 接收直播间的弹幕和礼物；手动选择「网页读取」时才由 Playwright 打开专用 Edge / Chrome 并观察可见通知。两种来源共用回复队列。 |
+| `src/model-settings.mjs`、`src/voice.mjs` | 文字回复只调用所配置的云端 API；通过本机常驻 Python 进程合成 FeiyuVoice 温柔 C3、N10 参考音。先得到完整音频，再由舞台播放。 |
 | `scripts/`、`.runtime/` | 前者是安装与启动工具；后者是本机生成或下载的资产及浏览器配置，不入版本库。 |
 | `tests/live.mjs`、`preview/` | 前者使用房间 DOM 样本及真实本机回复、播音；后者存放展示素材，不是运行依赖。 |
 
-主要运行环境为 Apple Silicon Mac、Node.js 22.17+、Python 3.11/3.12 与 Chrome。服务直接运行，不需要前端打包。安装和运行命令以根 README、`package.json` 为准。没有配置全库 lint、独立 build 或远程部署命令。
+源码开发使用 Node.js 22.17+、Rust 与系统 WebView；本地语音推理使用 Python 3.11/3.12。执行 `npm run dev` 进入原生直播设置，开发服务使用空闲端口和源码资源目录。执行 `npm run main` 则启动固定地址的服务，适合 OBS 浏览器源。设置资源在启动或打包时编译，不向 CDN 请求脚本与样式。
 
-Windows x64 桌面版在 `src-tauri/`：Tauri/WebView2 用不同原生窗口显示同一个本机服务的舞台和设置。每次启动使用私有回环端口；角色、Node 服务与 Windows x64 私有 Python 随安装包提供，用户可写资源和模型在应用数据目录。源码构建用 `npm run desktop:build`，不会改变浏览器版的启动方式。
+`npm run desktop:build` 生成 Windows x64 安装包。直连消息流不需要安装 Edge 或 Chrome；只有选择网页读取才需要浏览器。安装和启动命令见根 README。

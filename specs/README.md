@@ -4,6 +4,8 @@
 - [002 · 工位表演与弹幕队列](spec-002-stage-line/spec.md)
 - [003 · 按礼物答谢](spec-003-gift-replies/spec.md)
 - [004 · Windows 桌面直播](spec-004-windows-desktop/spec.md)
+- [005 · 桌面设置与开发启动](spec-005-native-settings/spec.md)
+- [006 · 云端回复与大肥鱼娘桌面设置](spec-006-cloud-studio/spec.md)
 
 涉及多页联动或改变用户行为时，复制 [_template](_template/) 到 `spec-编号-短名/`，按下面的顺序维护：
 

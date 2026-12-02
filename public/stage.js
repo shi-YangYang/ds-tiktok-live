@@ -1,9 +1,6 @@
 import {createArt,giftActionLabels} from './art.js';
-const canvas=document.querySelector('#scene'), draw=createArt(canvas), button=document.querySelector('#unlock');
+const canvas=document.querySelector('#scene'), draw=createArt(canvas,document.querySelector('#hostIdentity').textContent), button=document.querySelector('#unlock');
 const stageArgs=new URLSearchParams(location.search), monitor=stageArgs.has('monitor');
-const nativeStage=!monitor && stageArgs.get('capture')==='window' && window.__FISH_NATIVE_STAGE__===true;
-const settingsLink=document.querySelector('#open-settings');
-settingsLink.hidden=!nativeStage;
 const ac=new AudioContext(), analyser=ac.createAnalyser(), master=ac.createGain();
 analyser.fftSize=512;master.gain.value=monitor?0:1;analyser.connect(master);master.connect(ac.destination);
 let tap; export function programAudio(){ if(!tap){tap=ac.createMediaStreamDestination();analyser.connect(tap);}return tap.stream.getAudioTracks()[0].clone();}
@@ -87,7 +84,6 @@ function syncWaiting(items){
 }
 async function receive(s){
   state=s;syncWaiting([...(s.gift?.waiting||[]),...(s.waiting||[])]);
-  if(nativeStage)settingsLink.toggleAttribute('data-live',s.room.phase==='watching');
   syncGiftGuide(s.gift?.guide||[]);
   if(s.shift){
     const sh=s.shift;

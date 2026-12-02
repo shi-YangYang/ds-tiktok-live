@@ -1,5 +1,5 @@
 import {makeAvatar,HAND} from './avatar.js';
-const W=540,H=960,cn='"PingFang SC","Microsoft YaHei",sans-serif',serif='"Songti SC","Noto Serif CJK SC","STSong",serif',mono='"SF Mono",Menlo,monospace';
+const W=540,H=960,cn='"PingFang SC","Microsoft YaHei",sans-serif',mono='"SF Mono",Menlo,monospace';
 function rounded(c,x,y,w,h,r,fill,stroke,l=1){c.beginPath();c.roundRect(x,y,w,h,r);if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=l;c.stroke();}}
 function shape(c,d,fill,stroke,l=1){const p=new Path2D(d);if(fill){c.fillStyle=fill;c.fill(p);}if(stroke){c.strokeStyle=stroke;c.lineWidth=l;c.stroke(p);}}
 function line(c,x,y,ex,ey,col,w=1){c.beginPath();c.moveTo(x,y);c.lineTo(ex,ey);c.strokeStyle=col;c.lineWidth=w;c.stroke();}
@@ -449,9 +449,9 @@ function mug(c){
   shape(c,'M-6 14 Q-4 6 2 10 Q6 10 7 14 L11 11 Q11 16 7 17 Q4 20 -2 19 Q-6 18 -6 14Z','#7197c4');
   dot(c,-2.9,13.2,.6,'#263a64');c.restore();
 }
-// The scene fills the embed; only the floating work card has a CSS-pixel margin.
+// The scene fills the embed; the work card and disclosure have a CSS-pixel inset.
 // The clock belongs to the server; drawing another preview must not earn a second wage.
-const cardHeight=110;
+const cardHeight=78;
 const workDigits=new Intl.NumberFormat('zh-CN');
 const clockFace=seconds=>{
   const s=Math.max(0,Math.floor(seconds)), pad=v=>String(v).padStart(2,'0');
@@ -511,29 +511,16 @@ function makeGiftBoard(c){
   };
 }
 
-function header(c,s,w,radius,rig,mark){
+function header(c,s,w,radius,rig){
   const x=0,y=0,shift=s.shift;
   const off=shift?.mode==='break',accent=off?'#ffc182':'#90ead1',panel='#123349';
   c.save();c.shadowColor='rgba(8,26,46,.38)';c.shadowBlur=9;c.shadowOffsetY=3;
   rounded(c,x,y,w,cardHeight,radius,panel);c.restore();
   rounded(c,x+.6,y+.6,w-1.2,cardHeight-1.2,Math.max(0,radius-.6),grad(c,x,y,x+w,y+cardHeight,[[0,'#143d52'],[.66,'#15334d'],[1,'#0e293d']]),'#84bdc8',1.2);
-  if(mark.complete && mark.naturalWidth){
-    rounded(c,x+10,3,25,23,6,'#eff6ff');
-    c.drawImage(mark,x+12,6.75,21,15.46);
-  }
-  c.save();c.shadowColor='#092c4a';c.shadowBlur=6;
-  txt(c,'摸鱼工位',x+39,22,22,'#fff8e9',760,serif);
-  c.restore();
-  const meta='AI 虚拟主播';
-  c.font='600 12px '+cn;
-  const mw=Math.ceil(c.measureText(meta).width)+17;
-  rounded(c,x+133,5,mw,19,9.5,'rgba(6,30,47,.82)');
-  txt(c,meta,x+141,18.5,12,'#e1eee8',600);
-
   const status=giftLabel[rig.giftBeat]||(shift||s.speaking||s.working?actLabel[rig.mode]:'正在入座');
-  rounded(c,x+10,41,130,29,8,accent);
+  rounded(c,x+10,9,130,29,8,accent);
   // A small keyboard or gamepad makes the switch readable without relying on colour.
-  const ix=x+21,iy=56,ink='#193c42';
+  const ix=x+21,iy=24,ink='#193c42';
   if(off){
     shape(c,'M'+(ix+2)+' '+(iy-5)+' q-3 1 -4 9 q0 3 3 2 l4 -3 h6 l4 3 q4 1 3 -3 l-2 -7 q-1 -2 -4 -2 z',null,ink,1.6);
     line(c,ix+2,iy-.5,ix+7,iy-.5,ink,1.4);line(c,ix+4.5,iy-3,ix+4.5,iy+2,ink,1.4);dot(c,ix+12,iy-.5,1,ink);
@@ -542,24 +529,24 @@ function header(c,s,w,radius,rig,mark){
     for(let k=0;k<3;k++)dot(c,ix+3+k*4,iy-2,1,ink);
     line(c,ix+3,iy+2.5,ix+12,iy+2.5,ink,1.3);
   }
-  txt(c,status,x+47,62,17,ink,750);
-  line(c,x+150,40,x+150,70,'#386173',1);
+  txt(c,status,x+47,30,17,ink,750);
+  line(c,x+150,8,x+150,38,'#386173',1);
   const focusX=Math.max(x+163,w*.40),countX=w*.76;
-  txt(c,'专注时长',focusX,46,12,'#b4cdd4',620);
-  txt(c,shift?clockFace(shift.focusSeconds):'—',focusX,67,19,'#fff9eb',700,mono);
-  txt(c,'摸鱼次数',countX,46,12,'#b4cdd4',620);
-  txt(c,shift?workDigits.format(shift.breakCount)+' 次':'—',countX,67,17,'#fff9eb',700);
-  line(c,x+12,76,x+w-12,76,'#365869',1);
-  txt(c,'今日工资',x+13,93,14,'#fff6dc',700);
+  txt(c,'专注时长',focusX,14,12,'#b4cdd4',620);
+  txt(c,shift?clockFace(shift.focusSeconds):'—',focusX,35,19,'#fff9eb',700,mono);
+  txt(c,'摸鱼次数',countX,14,12,'#b4cdd4',620);
+  txt(c,shift?workDigits.format(shift.breakCount)+' 次':'—',countX,35,17,'#fff9eb',700);
+  line(c,x+12,44,x+w-12,44,'#365869',1);
+  txt(c,'今日工资',x+13,61,14,'#fff6dc',700);
   let val=shift?workDigits.format(shift.earned):'—';
-  txt(c,val,x+86,93,17,'#ffdd8a',750,mono);
+  txt(c,val,x+86,61,17,'#ffdd8a',750,mono);
   const vx=x+86+c.measureText(val).width+5;
-  txt(c,shift?'/ '+workDigits.format(shift.goal)+' 鱼币':'鱼币',vx,93,12,'#bdd1d4',600);
+  txt(c,shift?'/ '+workDigits.format(shift.goal)+' 鱼币':'鱼币',vx,61,12,'#bdd1d4',600);
   const ratio=shift?.goal>0?clamp(shift.earned/shift.goal,0,1):0;
-  txt(c,shift?(ratio*100).toFixed(ratio>0&&ratio<.1?1:0)+'%':'—',x+w-13,93,13,'#ffdf9d',700,mono,'right');
+  txt(c,shift?(ratio*100).toFixed(ratio>0&&ratio<.1?1:0)+'%':'—',x+w-13,61,13,'#ffdf9d',700,mono,'right');
   const bw=w-26;
-  rounded(c,x+13,99,bw,4,2,'#34546a');
-  if(ratio>0)rounded(c,x+13,99,bw*ratio,4,Math.min(2,bw*ratio/2),'#ffce7c');
+  rounded(c,x+13,67,bw,4,2,'#34546a');
+  if(ratio>0)rounded(c,x+13,67,bw*ratio,4,Math.min(2,bw*ratio/2),'#ffce7c');
 }
 let replyCache;
 function replyLayout(c,full,width){
@@ -683,12 +670,11 @@ function giftProp(c,rig,classic){
   }
   c.restore();
 }
-export function createArt(canvas){
+export function createArt(canvas,identity){
   const args=new URLSearchParams(location.search),userHat=args.get('hat')==='1',classic=args.get('skin')==='classic'||userHat;
   const c=canvas.getContext('2d',{alpha:false});
   const back=document.createElement('canvas'),front=document.createElement('canvas');
   const b=back.getContext('2d',{alpha:false}),f=front.getContext('2d');
-  const mark=new Image();mark.src='/assets/deepseek.svg';
   let avatar,loaded=false,illustration=null;
   let viewW=W,viewH=H,dx=0,dy=0,kx=2,ky=2,cardInset=10;
   const advance=openDesk(),drawGiftBoard=makeGiftBoard(c);
@@ -700,6 +686,13 @@ export function createArt(canvas){
     }
     f.setTransform(kx,0,0,ky,0,dy*ky);
     desk(f,viewW,viewH-dy);f.translate(dx,0);atMonitor(f,classic,monitor);mug(f);
+    // Paint the non-interactive disclosure into the program, including canvas recordings.
+    f.setTransform(kx,0,0,ky,0,0);
+    const size=Math.max(13,cardInset*1.1),pad=size*.68,h=size*1.75;
+    f.font='600 '+size+'px '+cn;
+    const w=Math.ceil(f.measureText(identity).width)+2*pad,left=viewW-cardInset-w,top=viewH-cardInset-h;
+    rounded(f,left,top,w,h,h/2,'rgba(18,44,53,.90)');
+    txt(f,identity,left+pad,top+h*.5+size*.35,size,'#eef5ed',600);
   }
   // The embed itself is the stage, not a portrait card inside a wider page.
   // Size the actual drawing buffer to the iframe; only the performer and her
@@ -741,7 +734,7 @@ export function createArt(canvas){
     canvas.dataset.source=rig.files[rig.file]?.name||'';canvas.dataset.cursor=rig.row+':'+rig.col;
     c.setTransform(kx,0,0,ky,cardInset*kx,cardInset*ky);
     const cardWidth=viewW-2*cardInset;
-    s.review=rig.mode==='review';header(c,s,cardWidth,cardInset,rig,mark);
+    s.review=rig.mode==='review';header(c,s,cardWidth,cardInset,rig);
     conversation(c,s,cardWidth,cardHeight+cardInset);
   };
 }

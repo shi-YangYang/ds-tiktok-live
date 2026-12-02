@@ -5,8 +5,9 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {createReadStream} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {stagePython} from './desktop-python.mjs';
+import {buildSettings} from './build-settings.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url)), cache=join(root,'.runtime','desktop-cache');
 const service=join(root,'src-tauri','resources','service');
 const exists=async p=>(await stat(p).catch(()=>null))?.isFile();
@@ -19,6 +20,7 @@ const fetchFile=async(p,url,algo,expect,encoding='hex')=>{
   await rename(tmp,p);
 };
 await mkdir(cache,{recursive:true});await mkdir(service,{recursive:true});
+await buildSettings({noticeFile:join(service,'LICENSE-Settings.txt')});
 const ver='22.23.5', zip='node-v'+ver+'-win-x64', archive=join(cache,zip+'.zip');
 await fetchFile(archive,'https://nodejs.org/dist/v'+ver+'/'+zip+'.zip','sha256','4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3');
 if(process.platform==='linux')run('unzip',['-o','-q',archive,zip+'/node.exe',zip+'/LICENSE','-d',cache]);
@@ -26,7 +28,7 @@ else run('tar',['-xf',archive,'-C',cache,zip+'/node.exe',zip+'/LICENSE']);
 await copyFile(join(cache,zip,'node.exe'),join(service,'node.exe'));
 await copyFile(join(cache,zip,'LICENSE'),join(service,'LICENSE-Node.txt'));
 await stagePython({root,service,cache,fetchFile,run});
-const lockPath=join(root,'package-lock.json'),lock=JSON.parse(await readFile(lockPath));
+const lockPath=join(root,'package-lock.json');
 const stamp=(await hash(lockPath)).slice(0,16);
 const libcache=join(cache,'service-npm-'+stamp);
 if(!await exists(join(libcache,'READY'))){
@@ -34,17 +36,23 @@ if(!await exists(join(libcache,'READY'))){
   await Promise.all(['package.json','package-lock.json'].map(n=>copyFile(join(root,n),join(staging,n))));
   if(!process.env.npm_execpath)throw Error('Run with npm run desktop:prepare');
   run(process.execPath,[process.env.npm_execpath,'ci','--omit=dev','--omit=optional','--ignore-scripts','--no-audit','--no-fund','--no-bin-links','--os=win32','--cpu=x64'],{cwd:staging});
-  const pkg=lock.packages['node_modules/@node-llama-cpp/win-x64'],[alg,sig]=pkg.integrity.split('-'),tgz=join(cache,'llama-win-x64-'+pkg.version+'.tgz');
-  await fetchFile(tgz,pkg.resolved,alg,sig,'base64');
-  const dest=join(staging,'node_modules','@node-llama-cpp','win-x64');await mkdir(dest,{recursive:true});
-  run('tar',['-xf',tgz,'--strip-components','1','-C',dest]);
   await writeFile(join(staging,'READY'),stamp);await rename(staging,libcache);
 }
 await rm(join(service,'node_modules'),{force:true,recursive:true});await cp(join(libcache,'node_modules'),join(service,'node_modules'),{recursive:true});
 for(const n of ['server.mjs','package.json','LICENSE'])await copyFile(join(root,n),join(service,n));
-for(const n of ['public','src']){await rm(join(service,n),{recursive:true,force:true});await cp(join(root,n),join(service,n),{recursive:true});}
+// Release assets only: do not ship editable components, development fixtures or unused branding.
+const pages=['stage.html','stage.js','art.js','avatar.js','work-whale.js','studio.html',
+  'settings/bundle/app.js','settings/bundle/app.css','assets/studio.webp','assets/feiyu-mark.png',
+  ...['seat.png','joy.png','CREDITS.txt','LICENSE.txt'].map(name=>'assets/work-whale/'+name)];
+await rm(join(service,'public'),{recursive:true,force:true});
+for(const name of pages){
+  const dest=join(service,'public',name);
+  await mkdir(dirname(dest),{recursive:true});await copyFile(join(root,'public',name),dest);
+}
+await rm(join(service,'src'),{recursive:true,force:true});await cp(join(root,'src'),join(service,'src'),{recursive:true});
+await rm(join(service,'scripts'),{recursive:true,force:true});
 await mkdir(join(service,'scripts'),{recursive:true});
-for(const n of ['model.mjs','setup_gentle.py','gentle-requirements.txt','gentle-sources.json','gentle_accel.py','gentle_assets.py','gentle_audio.py','gentle_worker.py','skin-sources.json']){
+for(const n of ['setup_gentle.py','gentle-requirements.txt','gentle-sources.json','gentle_assets.py','gentle_audio.py','gentle_worker.py','skin-sources.json']){
   await copyFile(join(root,'scripts',n),join(service,'scripts',n));
 }
 const release='53e9ab8e2c779f4c0feb902cfa940c098c83d228', assets={
@@ -63,4 +71,4 @@ await writeFile(join(actor,'CREDITS.txt'),'工位鲸鱼娘 / dsh-whale-girl-pet 
 await copyFile(join(root,'packaging/windows/LICENSE-actor.txt'),join(actor,'LICENSE.txt'));
 const cmd=await readFile(join(root,'packaging/windows/install-models.cmd'),'utf8');
 await writeFile(join(service,'install-models.cmd'),cmd.replace(/\r?\n/g,'\r\n'));
-console.log('Windows x64 service ready: pinned Node '+ver+', CPU llama binding, '+(hd?'1080':'360')+'px actor.');
+console.log('Windows x64 service ready: pinned Node '+ver+', cloud replies, private voice runtime, '+(hd?'1080':'360')+'px actor.');

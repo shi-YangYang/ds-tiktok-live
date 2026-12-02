@@ -1,8 +1,8 @@
 import {readFileSync, writeFileSync, renameSync, rmSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {cleanAnswer, persona} from './brain.mjs';
+import {cleanAnswer, persona} from './reply-text.mjs';
 
-const defaults={mode:'local',baseUrl:'https://api.deepseek.com',model:'',apiKey:''};
+const defaults={mode:'api',baseUrl:'https://api.deepseek.com',model:'',apiKey:''};
 const visible=({mode,baseUrl,model,apiKey})=>({mode,baseUrl,model,hasKey:!!apiKey});
 const sameApi=(a,b)=>a&&b&&a.baseUrl===b.baseUrl&&a.model===b.model&&a.apiKey===b.apiKey;
 function base(value){
@@ -18,15 +18,14 @@ function base(value){
 const validId=id=>typeof id==='string' && id.length<=256 && !!id.trim() && !/[\p{Cc}\p{Cf}]/u.test(id);
 function draft(data,saved,action){
   if(!data||typeof data!=='object'||Array.isArray(data))throw Error('模型设置格式不正确');
-  const mode=data.mode??saved.mode;
-  if(!['local','api'].includes(mode))throw Error('请选择本机模型或 API 模型');
+  if(data.mode!==undefined && data.mode!=='api')throw Error('回复模型仅支持云端 API');
   const baseUrl=base(data.baseUrl??saved.baseUrl);
   const apiKey=data.apiKey===undefined?(baseUrl===saved.baseUrl?saved.apiKey:''):data.apiKey;
   if(typeof apiKey!=='string'||apiKey.length>4096||/[^\x21-\x7e]/.test(apiKey))throw Error('API Key 格式不正确');
   const model=data.model??saved.model;
-  if(typeof model!=='string'||(model!==''&&!validId(model))||(action!=='list'&&mode==='api'&&!validId(model)))throw Error('请选择或填写有效的模型 ID');
+  if(typeof model!=='string'||(model!==''&&!validId(model))||(action!=='list'&&!validId(model)))throw Error('请选择或填写有效的模型 ID');
   if(apiKey&&(model.includes(apiKey)||baseUrl.includes(apiKey)))throw Error('请将 API Key 单独填在密钥栏');
-  return {mode,baseUrl,model:model.trim(),apiKey};
+  return {mode:'api',baseUrl,model:model.trim(),apiKey};
 }
 class ApiError extends Error {}
 async function request(c,path,payload,ms){
@@ -65,47 +64,69 @@ async function chat(c,messages,test=false){
   if(typeof answer!=='string'||!answer.trim()||(c.apiKey&&answer.includes(c.apiKey)))throw new ApiError('模型未返回可用的回复文字');
   return answer;
 }
-export function makeConfiguredBrain(file,local){
-  let saved=defaults,active=null,lastDraft=null;
+export function makeConfiguredBrain(file){
+  let saved=defaults,active=null,lastDraft=null,verifiedOnDisk=false;
+  function persist(config,verified){
+    const temp=file+'.'+randomUUID()+'.tmp';
+    try{writeFileSync(temp,JSON.stringify({...config,verified})+'\n',{flag:'wx',mode:0o600,flush:true});renameSync(temp,file);}
+    catch(e){if(e.code!=='EEXIST')try{rmSync(temp,{force:true});}catch{}throw Error('模型设置保存失败，请检查数据目录');}
+  }
+  function markActive(result){
+    active=result;
+    if(verifiedOnDisk!==result.ok){
+      // Reopening a verified endpoint must not spend another API call. A failed
+      // test/reply invalidates that evidence without persisting provider errors.
+      try{persist(saved,result.ok);verifiedOnDisk=result.ok;}catch{console.warn('本次连接状态未写入；重新打开后请测试连接。');}
+    }
+  }
   function probeResult(c,error=''){
     const result={ok:!error,error};
-    if(sameApi(c,saved))active=result;
+    if(sameApi(c,saved))markActive(result);
     else lastDraft={config:c,result};
   }
-  try{saved=draft(JSON.parse(readFileSync(file,'utf8')),defaults,'save');}
-  catch(e){if(e.code!=='ENOENT')console.warn('模型配置读取失败，暂用本机模型；原配置文件已保留。');}
+  try{
+    const record=JSON.parse(readFileSync(file,'utf8'));
+    // An old local selection can contain a dormant API draft and a key. Do
+    // not activate or probe them after upgrading; preserve the file until Save.
+    if(record.mode!=='local'){
+      saved=draft(record,defaults,'save');
+      verifiedOnDisk=record.verified===true;
+      if(verifiedOnDisk)active={ok:true,error:''};
+    }
+  }catch(e){if(e.code!=='ENOENT')console.warn('云端回复配置读取失败，请在设置中重新配置；原文件已保留。');}
   return {
     settings:()=>visible(saved),
-    get state(){return saved.mode==='local'?{...local.state,mode:'local'}:{
-      label:active?.error?'模型未就绪':active?.ok?'API 已连接':'API 已配置',error:active?.error||'',mode:'api',phase:active?.error?'error':active?.ok?'ready':'configured'
-    };},
-    async ready(){if(saved.mode==='local')await local.ready();},
+    get state(){
+      const configured=!!saved.model;
+      const phase=!configured?'unconfigured':active?.error?'error':active?.ok?'ready':'configured';
+      return {mode:'api',provider:'api',configured,phase,error:active?.error||'',
+        label:{unconfigured:'未配置云端 API',configured:'云端 API 待验证',ready:'云端 API 已连接',error:'云端 API 请求失败'}[phase]};
+    },
     save(data){
-      const c=draft(data,saved,'save'),temp=file+'.'+randomUUID()+'.tmp';
-      try{writeFileSync(temp,JSON.stringify(c)+'\n',{flag:'wx',mode:0o600,flush:true});renameSync(temp,file);}
-      catch(e){if(e.code!=='EEXIST')try{rmSync(temp,{force:true});}catch{}throw Error('模型设置保存失败，请检查数据目录');}
-      if(!sameApi(c,saved))active=sameApi(c,lastDraft?.config)?lastDraft.result:null;
-      saved=c;lastDraft=null;return visible(c);
+      const c=draft(data,saved,'save');
+      const result=sameApi(c,saved)?active:sameApi(c,lastDraft?.config)?lastDraft.result:null;
+      persist(c,!!result?.ok);
+      saved=c;active=result;verifiedOnDisk=!!result?.ok;lastDraft=null;return visible(c);
     },
     async list(data){
-      const c=draft({...data,mode:'api'},saved,'list');
+      const c=draft(data,saved,'list');
       const list=await request(c,'models',null,12000);
       if(!Array.isArray(list?.data))throw new ApiError('服务未返回模型列表，可以手动填写模型 ID');
       return {models:[...new Set(list.data.map(x=>x?.id).filter(id=>validId(id)&&(!c.apiKey||!id.includes(c.apiKey))))]};
     },
     async test(data){
-      const c=draft({...data,mode:'api'},saved,'test');
+      const c=draft(data,saved,'test');
       try{await chat(c,[{role:'user',content:'只回复 OK。'}],true);probeResult(c);}
       catch(e){probeResult(c,e.message);throw e;}
       return {ok:true,model:c.model};
     },
     async answer(message){
       const c=saved;
-      if(c.mode==='local')return local.answer(message);
+      if(!c.model)throw Error('请先在「回复模型」中配置云端 API。');
       try{
         const answer=cleanAnswer(await chat(c,[{role:'system',content:persona},{role:'user',content:message}]));
-        if(sameApi(saved,c))active={ok:true,error:''};return answer;
-      }catch(e){if(sameApi(saved,c))active={ok:false,error:e.message};throw e;}
+        if(sameApi(saved,c))markActive({ok:true,error:''});return answer;
+      }catch(e){if(sameApi(saved,c))markActive({ok:false,error:e.message});throw e;}
     }
   };
 }

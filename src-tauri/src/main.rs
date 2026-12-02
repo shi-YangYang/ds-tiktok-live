@@ -23,7 +23,9 @@ fn reveal(win: &WebviewWindow) {
 }
 fn tell(win: &WebviewWindow, message: &str) {
     let literal = serde_json::to_string(message).unwrap();
-    let _ = win.eval(format!("window.alert({literal})"));
+    let _ = win.eval(format!(
+        "window.dispatchEvent(new CustomEvent('fish-desktop-notice',{{detail:{{message:{literal}}}}}));"
+    ));
 }
 fn render_error(win: &WebviewWindow, message: &str) {
     let literal = serde_json::to_string(message).unwrap();
@@ -120,12 +122,6 @@ fn show_panel(app: &AppHandle, which: Panel, port: u16) -> Result<(), String> {
                 // Some engines send subframe navigations to this hook. A silent
                 // preview is a regular document, never a request for a new stage.
                 (Panel::Settings, "/stage") if url.query() == Some("monitor=1") => true,
-                (Panel::Stage, "/desktop-ui/open-settings") if bare => {
-                    if let Some(settings) = handle.get_webview_window("settings") {
-                        reveal(&settings);
-                    }
-                    false
-                }
                 (Panel::Settings, "/desktop-ui/stage-state") if bare => {
                     sync_stage_state(&handle);
                     false
@@ -192,15 +188,23 @@ fn show_panel(app: &AppHandle, which: Panel, port: u16) -> Result<(), String> {
         });
     if which == Panel::Stage {
         builder=builder.decorations(false).shadow(false).inner_size(405.,720.).min_inner_size(216.,384.)
-            .initialization_script("if (window === top) Object.defineProperty(window,'__FISH_NATIVE_STAGE__',{value:true}); addEventListener('mousedown',e=>{if(e.altKey&&e.button===0){e.preventDefault();location.assign('/desktop-ui/drag')}},true)");
+            .initialization_script("if (window === top) addEventListener('mousedown',e=>{if(e.altKey&&e.button===0){e.preventDefault();location.assign('/desktop-ui/drag')}},true)");
     } else {
-        builder = builder.inner_size(760., 530.).min_inner_size(420., 380.)
+        builder = builder.inner_size(820., 620.).min_inner_size(420., 380.)
             .initialization_script("if(window===top) Object.defineProperty(window,'__FISH_NATIVE_SETTINGS__',{value:true});")
             .on_page_load(|win, page| {
                 if page.event() == PageLoadEvent::Finished && page.url().path() == "/settings" {
                     sync_stage_state(win.app_handle());
                 }
             });
+    }
+    #[cfg(debug_assertions)]
+    {
+        // Reload the same owned WebView (including WKWebView). There is no browser
+        // chrome or external dev URL. A refresh never opens a second stage.
+        builder = builder.initialization_script(
+            "if (window === top) addEventListener('keydown', e => { if (e.key === 'F5' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'r')) { e.preventDefault(); location.reload(); } }, true);",
+        );
     }
     if let Ok(Some(m)) = app.primary_monitor() {
         let area = m.work_area();
@@ -217,9 +221,9 @@ fn show_panel(app: &AppHandle, which: Panel, port: u16) -> Result<(), String> {
                 y + ((height - h) / 2.).max(0.),
             );
         } else {
-            let h = (height - 68.).clamp(380., 530.);
+            let h = (height - 68.).clamp(380., 620.);
             builder = builder
-                .inner_size((width - 32.).clamp(420., 760.), h)
+                .inner_size((width - 32.).clamp(420., 820.), h)
                 .position(x + 12., y + ((height - h) / 2. - 16.).max(0.));
         }
     }

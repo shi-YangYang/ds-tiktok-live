@@ -1,6 +1,0 @@
-DeepSeek blue whale — official ICON.svg from deepseek-ai/awesome-deepseek-integration.
-Source: https://github.com/deepseek-ai/awesome-deepseek-integration/blob/a3d6f4e3476e1321ebfb5acb024b5852a96510e5/docs/_logo%20svg/ICON.svg
-Official brand asset guidelines: https://github.com/deepseek-ai/awesome-deepseek-integration/blob/main/docs/_logo%20svg/guidelines.md
-The SVG retains the original artwork and colour. DeepSeek's brand assets are not
-covered by this project's MIT license. This independent project is not an
-official DeepSeek product and does not imply a partnership or endorsement.

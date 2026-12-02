@@ -1,15 +1,18 @@
 import http from 'node:http';
 import { createInterface } from 'node:readline';
-import { makeDesktopSetup } from './src/desktop-setup.mjs';
+import { bundledWindows,makeDesktopSetup } from './src/desktop-setup.mjs';
+import { pruneLegacyChat } from './src/prune-legacy-chat.mjs';
 import { fileURLToPath } from 'node:url';
 import { join, basename, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile, mkdir, stat, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { makeBrain } from './src/brain.mjs';
 import { makeConfiguredBrain } from './src/model-settings.mjs';
+import { makeReplyRouter } from './src/reply-router.mjs';
 import { makeRoom,roomURL,findBrowser } from './src/room.mjs';
+import { makeDirectRoom } from './src/room-direct.mjs';
+import { resolveRoomSession } from './src/room-session.mjs';
 import { makeShift } from './src/shift.mjs';
 import { makeGiftQueue } from './src/gift-queue.mjs';
 import { makeGiftRules } from './src/gift-rules.mjs';
@@ -30,10 +33,13 @@ async function saveRoomPreference(input){
   try{await writeFile(temp,JSON.stringify(value),{mode:0o600});await rename(temp,savedRoom);}finally{await rm(temp,{force:true});}
   return value;
 }
-const modelPath=process.env.FISH_MODEL||join(runtime,'models/qwen.gguf');
-const brain=makeConfiguredBrain(join(runtime,'model-settings.json'),makeBrain(modelPath));
+const brain=makeConfiguredBrain(join(runtime,'model-settings.json'));
+const sourceEntry=desktop && process.env.FISH_DESKTOP_SOURCE==='1' &&
+  process.argv[1] && resolve(process.argv[1])===join(base,'scripts','desktop-dev-service.mjs');
+const replies=makeReplyRouter(brain,sourceEntry
+  ? (await import('./scripts/dev-trial-reply.mjs')).developmentReply : undefined);
 const voice=makeGentleVoice(base,runtime,broadcast);
-const setup=desktop?makeDesktopSetup({inventory:desktopStatus,brain,voice,changed:broadcast}):null;
+const setup=desktop?makeDesktopSetup({inventory:desktopStatus,voice,changed:broadcast}):null;
 const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
 const listeners=new Set(), audio=new Map(), queue=makeCommentQueue(), gifts=makeGiftQueue();
 const rules=makeGiftRules();
@@ -46,14 +52,38 @@ function state(){
   const currentGift=slot?{id:slot.commentId??slot.id,user:slot.user,gift:slot.gift,count:slot.count,
     line:slot.line,action:slot.action,phase:working||Date.now()<active.startAt?'preparing':'playing'}:null;
   const guide=rules.list().map(({gift,action})=>({gift,action}));
-  return {...(setup?{setup:setup.state}:{}),shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:brain.state,voice:voice.state,
+  return {...(setup?{setup:setup.state}:{}),shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:replies.state(room.state.phase),voice:voice.state,
     counts:{...counts,accepted:queue.accepted,skipped:queue.skipped},pending:waiting.length,waiting,working,turn:active,last,problem};
 }
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
-const room=makeRoom(runtime,()=>{
-  if(['error','closed'].includes(room.state.phase))gifts.clear();
-  broadcast();
-},enqueue,receiveGift);
+// One active reader. Retired sessions cannot publish or enqueue during a mode change.
+function source(mode) {
+  let reader;
+  const guard=fn=>(...args)=>{if(reader===activeReader)return fn(...args);};
+  const notify=guard(()=>{
+    if(['error','closed'].includes(reader.state.phase))gifts.clear();
+    broadcast();
+  });
+  const args=[notify,guard(enqueue),guard(receiveGift)];
+  reader=mode==='direct'?makeDirectRoom(...args,{resolveSession:resolveRoomSession}):makeRoom(runtime,...args);
+  return reader;
+}
+let mode='direct', activeReader=source(mode);
+const room={
+  get state(){return {...activeReader.state,mode};},
+  connect(url,next){
+    const previous=activeReader;
+    mode=next;activeReader=source(mode);
+    void previous.disconnect().catch(()=>{});
+    return activeReader.connect(url);
+  },
+  disconnect(){
+    const previous=activeReader;
+    mode='direct';activeReader=source(mode);
+    const closing=previous.disconnect();
+    broadcast();return closing;
+  }
+};
 const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()].slice(0,n).join('');
 function enqueue(raw){
   const text=clean(raw.text,140),user=clean(raw.user,32)||'小听众',id=clean(raw.id,120)||randomUUID();
@@ -80,7 +110,7 @@ async function run(){
       const isGift=q.kind==='gift',meta=isGift?{kind:'gift',gift:q.gift,count:q.count,action:q.action,line:q.line}:{kind:'chat'};
       working={id:q.id,user:q.user,text:q.text,...meta};problem='';broadcast();
       try {
-        const answer=isGift?q.line:await brain.answer(q.text);
+        const answer=isGift?q.line:await replies.answer(q,room.state.phase);
         if(gen!==epoch)continue;
         const {buffer,duration,voice:voiceInfo,computeMs}=isGift?await rules.audioFor(q.gift):await voice.speak(answer);
         if(gen!==epoch)continue;
@@ -96,7 +126,7 @@ async function run(){
 }
 const skinManifest=JSON.parse(await readFile(join(base,'scripts/skin-sources.json'),'utf8'));
 const staticAssets=new Map(Object.keys(skinManifest).map(p=>{const name=p.replace('live2d_viewer/forms/small/','');return ['/skin/'+name,join(runtime,'skin',name)];}));
-staticAssets.set('/assets/deepseek.svg',join(base,'public','assets','deepseek.svg'));
+staticAssets.set('/assets/feiyu-mark.png',join(base,'public','assets','feiyu-mark.png'));
 staticAssets.set('/vendor/cubism.js',join(runtime,'skin/live2dcubismcore.min.js'));
 for(const [url,local] of Object.entries({'/vendor/pixi.js':'node_modules/pixi.js/dist/browser/pixi.min.js','/vendor/avatar.js':'node_modules/pixi-live2d-display/dist/cubism4.min.js','/assets/studio.webp':'public/assets/studio.webp'}))staticAssets.set(url,join(base,local));
 // The stage uses baked RGBA poses; retain the optional source clip URLs for compatibility.
@@ -110,12 +140,17 @@ function actorDir(){
 const weightFiles=Object.entries(JSON.parse(await readFile(join(base,'scripts/gentle-sources.json'),'utf8')));
 async function desktopStatus(){
   const sizes=await Promise.all(weightFiles.map(async([n,{bytes}])=>(await stat(join(runtime,'feiyu-gentle',n)).catch(()=>null))?.size===bytes));
-  const m=await stat(modelPath).catch(()=>null);
-  return {desktop,runtime,modelMode:brain.settings().mode,actor:poseFiles.every(f=>existsSync(f)),browser:existsSync(findBrowser()),model:!!m?.isFile()&&(process.env.FISH_MODEL?m.size>0:m.size===1117320736),
+  return {desktop,runtime,actor:poseFiles.every(f=>existsSync(f)),browser:existsSync(findBrowser()),
     voiceInstalled:voiceEnvReady(base,runtime)&&existsSync(join(runtime,'feiyu-engine/CosyVoice/cosyvoice/cli/cosyvoice.py'))&&sizes.every(Boolean)};
 }
 const fileType=p=>p.endsWith('.svg')?'image/svg+xml':p.endsWith('.webm')?'video/webm':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.png')?'image/png':p.endsWith('.webp')?'image/webp':'application/octet-stream';
-const files={'/work-whale.js':['work-whale.js','text/javascript'],'/avatar.js':['avatar.js','text/javascript'],'/':['stage.html','text/html'],'/stage':['stage.html','text/html'],'/studio':['studio.html','text/html'],'/stage.js':['stage.js','text/javascript'],'/art.js':['art.js','text/javascript'],'/studio.js':['studio.js','text/javascript'],'/studio.css':['studio.css','text/css']};
+const files={
+  '/work-whale.js':['work-whale.js','text/javascript'],'/avatar.js':['avatar.js','text/javascript'],
+  '/':['stage.html','text/html'],'/stage':['stage.html','text/html'],'/studio':['studio.html','text/html'],
+  '/stage.js':['stage.js','text/javascript'],'/art.js':['art.js','text/javascript'],
+  '/settings/bundle/app.js':['settings/bundle/app.js','text/javascript'],
+  '/settings/bundle/app.css':['settings/bundle/app.css','text/css'],
+};
 files['/settings']=files['/studio'];
 async function body(req,limit){let size=0,parts=[];for await(const c of req){size+=c.length;if(size>limit)throw Error('输入过长');parts.push(c);}return JSON.parse(Buffer.concat(parts).toString()||'{}');}
 const server=http.createServer(async(req,res)=>{
@@ -161,7 +196,6 @@ const server=http.createServer(async(req,res)=>{
       if(path==='/api/model-settings'){
         const previous=brain.state.error,settings=brain.save(data);
         if(previous && problem===previous)problem='';
-        if(settings.mode==='local')brain.ready().catch(()=>{}).finally(broadcast);
         broadcast();return json(settings);
       }
       if(path==='/api/model-settings/models')return json(await brain.list(data));
@@ -177,9 +211,15 @@ const server=http.createServer(async(req,res)=>{
       }
       if(path==='/api/trial'){
         if(room.state.phase!=='local')return json({error:'接入直播间后将停用试播弹幕'},409);
+        if(replies.state('local').phase==='unconfigured')return json({error:'请先在「回复模型」中配置云端 API。'},409);
         return json(enqueue({...data,source:'trial',room:'local'}),202);
       }
-      if(path==='/api/connect'){const u=roomURL(data.url);if(room.state.phase==='opening')return json({error:'正在连接'},409);reset();void room.connect(u).catch(()=>{});return json({opening:u},202);}
+      if(path==='/api/connect'){
+        const u=roomURL(data.url), next=data.mode??'direct';
+        if(!['direct','web'].includes(next))return json({error:'请选择直连消息流或网页读取'},400);
+        if(!['local','closed','error'].includes(room.state.phase))return json({error:'请先断开当前房间'},409);
+        reset();void room.connect(u,next).catch(()=>{});return json({opening:u,mode:next},202);
+      }
       if(path==='/api/disconnect'){reset();await room.disconnect();return json({local:true});}
     }
     json({error:'没有这个页面'},404);
@@ -188,11 +228,11 @@ const server=http.createServer(async(req,res)=>{
 server.listen(listenPort,'127.0.0.1',()=>{
   port=server.address().port;origin='http://127.0.0.1:'+port;
   if(desktop)console.log('FISH_READY '+origin);
+  if(bundledWindows)void pruneLegacyChat(runtime).catch(()=>console.warn('旧文字模型清理未完成，已保留原文件。'));
   console.log('海底电台 '+origin+'   控制台 '+origin+'/studio');
   if(setup)void setup.startup();
   else {
     voice.warm().catch(e=>console.error('语音：'+e.message)).finally(broadcast);
-    brain.ready().catch(()=>{}).finally(broadcast);
   }
 });
 // Only a stage subscription starts the shared clock; REST reads or a control-only client do not.

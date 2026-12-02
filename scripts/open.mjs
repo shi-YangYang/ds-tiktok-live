@@ -6,6 +6,6 @@ const profile=fileURLToPath(new URL('../.runtime/stage-profile/',import.meta.url
 await mkdir(profile,{recursive:true});
 const base='http://127.0.0.1:'+(process.env.FISH_PORT||17871);
 const r=await fetch(base+'/api/state').catch(()=>null);
-if(!r?.ok)throw Error('请先启动电台：npm run main（开发时用 npm run dev）');
+if(!r?.ok)throw Error('请先运行 npm run main 启动浏览器采集服务。');
 const p=spawn(chromePath,['--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--window-size=510,885','--app='+base+'/stage'],{detached:true,stdio:'ignore'});p.unref();
 console.log('有声舞台 '+base+'/stage');

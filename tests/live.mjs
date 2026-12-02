@@ -11,6 +11,12 @@ const initial=await (await fetch(base+'/api/state')).json();
 assert.equal(initial.room.phase,'local','运行试播测试前，请先断开真实直播间');
 assert(!initial.turn&&!initial.working&&!initial.pending,'请在电台空闲时测试');
 assert.equal(initial.voice?.phase,'ready','请等待导播台温柔 C3 就绪');
+// An integration run must not spend the broadcaster's saved remote API credentials.
+if(initial.brain?.provider!=='development-preview'){
+  const config=await (await fetch(base+'/api/model-settings')).json();
+  assert(initial.brain?.configured && ['localhost','127.0.0.1','[::1]'].includes(new URL(config.baseUrl).hostname),
+    '请指定源码开发窗口的试播端口，或在隔离数据目录配置本机 API 测试服务。');
+}
 await mkdir(dir,{recursive:true});
 const browser=await chromium.launch({executablePath:chromePath,headless:true,args:['--autoplay-policy=no-user-gesture-required','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
 try{
