@@ -128,13 +128,14 @@ function makeEyes(seat,px){
     }
     cols.push({i,x,side,top,lash,bottom,closed,thick,edge:thickEdge,min,max});
   }
-  let lastX=NaN,lastY=NaN,lastLid=NaN;
-  return (dest,dx,dy,lid)=>{
-    if(!lid&&Math.abs(dx)+Math.abs(dy)<.015)return;
-    if(Math.abs(dx-lastX)+Math.abs(dy-lastY)>.012||Math.abs(lid-lastLid)>.001||!Number.isFinite(lastLid)){
-      lastX=dx;lastY=dy;lastLid=lid;
-      const moving=rise(lid,0,.085),aa=.6+.35/px;
+  let lastX=NaN,lastY=NaN,lastL=NaN,lastR=NaN;
+  return (dest,dx,dy,leftLid,rightLid=leftLid)=>{
+    if(!leftLid&&!rightLid&&Math.abs(dx)+Math.abs(dy)<.015)return;
+    if(Math.abs(dx-lastX)+Math.abs(dy-lastY)>.012||Math.abs(leftLid-lastL)+Math.abs(rightLid-lastR)>.001||!Number.isFinite(lastL)){
+      lastX=dx;lastY=dy;lastL=leftLid;lastR=rightLid;
+      const moving=[rise(leftLid,0,.085),rise(rightLid,0,.085)],aa=.6+.35/px;
       for(const {i,x,side,top,lash,bottom,closed,thick,edge,min,max} of cols){
+        const lid=side?rightLid:leftLid,normal=1-moving[side];
         const cap=closed-thick*.52,join=closed+thick*.48;
         const lineTop=top+(cap-top)*lid,lineEnd=lash+(join-lash)*lid;
         const lower=bottom+(join-bottom)*lid,aperture=lower-lineEnd;
@@ -159,7 +160,6 @@ function makeEyes(seat,px){
           sx=clamp(sx,0,w-1.01);sy=clamp(sy,0,h-1.01);
           const X=sx|0,Y=sy|0,fx=sx-X,fy=sy-Y,index=(Y*w+X)*4;
           // For a completely open eye preserve every original lash & skin texel.
-          const normal=1-moving;
           for(let n=0;n<3;n++){
             const from=(src[index+n]*(1-fx)+src[index+4+n]*fx)*(1-fy)+(src[index+w*4+n]*(1-fx)+src[index+w*4+4+n]*fx)*fy;
             let col=blank[k+n]+(from+(ink[n]-from)*tint-blank[k+n])*coverage;
@@ -232,6 +232,12 @@ function buildHand(seat,px){
   const region=new Path2D('M220.5 232.0 C214.9 232.4 209.0 233.6 204.1 235.0 Q202.5 235.0 200.9 236.6 Q199.4 236.6 197.4 237.8 Q193.2 237.1 190.0 239.7 Q187.7 241.4 187.0 245.2 Q184.6 248.8 187.5 250.6 Q188.9 251.5 190.8 251.7 Q193.4 252.8 197.4 254.4 L199.3 256.0 Q201.7 257.9 204.4 257.9 Q210.2 258.0 213.4 259.8 L220.5 260.7 Z');
   const [piece,p]=surface(w,h,true,px);p.save();p.translate(-ox,-oy);p.clip(region);
   p.drawImage(seat,0,0,N,N);p.restore();
+  // Trace the actual knuckles and cuff, not the rectangular typing repair:
+  // neither apron nor keybed should travel to the cheek. The upper section
+  // rounds into the planted elbow even halfway through the turn.
+  const forearm=new Path2D('M186.3 243.1 Q186.8 237.0 191.6 235.3 Q195.0 234.3 198.8 235.5 L200.1 234.0 Q204.3 233.1 206.6 234.6 Q211.8 231.9 212.2 228.0 Q212.8 223.2 217.8 223.1 Q222.4 223.9 223.0 229.0 Q225.1 236.8 221.0 245.0 Q218.4 252.4 209.0 255.4 L203.3 255.5 Q199.3 254.2 197.2 251.6 Q193.8 251.2 191.4 249.5 Q187.0 249.6 185.7 247.2 Q185.0 245.0 186.3 243.1Z');
+  const [elbow,e]=surface(w,h,false,px);e.translate(-ox,-oy);e.clip(forearm);e.drawImage(seat,0,0,N,N);
+  e.globalCompositeOperation='destination-out';e.fill(region);
   const tex=p.getImageData(0,0,W,H).data;
   // Only skin, the cream frill and its one-pixel outline can occlude the
   // tabletop. Their source-space coverage travels with the same warp; the
@@ -261,9 +267,16 @@ function buildHand(seat,px){
     const X=ox+(x+.5)/px,Y=oy+(y+.5)/px,i=4*(y*W+x);
     // Extrapolate the shirt and the laptop's sloped back edge from actual neighbouring pixels.
     const sx=182+2.1*clamp((X-186)/26),sy=Y-(X-sx)*.056,shirt=at(sx,sy);
-    const coat=at(217+clamp((X-211)/2,-2,2),Y);
-    const sleeve=rise(X,203+(Y-245)*.08,213+(Y-245)*.08);
-    for(let j=0;j<3;j++)restore.data[i+j]=src[shirt+j]*(1-sleeve)+src[coat+j]*sleeve;
+    // Continue the side seam of the apron behind the wrist. This area is
+    // completely exposed at the chin pose: a broad white/navy blend would
+    // read as a rectangular smudge on the waist, not two layers of fabric.
+    const hem=204.0+.28*(Y-237)+1.15*Math.sin(Math.PI*clamp((Y-234)/27));
+    const coat=at(217.4+clamp((X-hem)*.43,0,2.6),Y);
+    const sleeve=rise(X,hem-.43,hem+.60),rim=rise(X,hem-1.4,hem-.38)*(1-rise(X,hem+.35,hem+1.02));
+    for(let j=0;j<3;j++){
+      const tone=src[shirt+j]*(1-sleeve)+src[coat+j]*sleeve;
+      restore.data[i+j]=tone+([46,43,61][j]-tone)*rim*.88;
+    }
     restore.data[i+3]=255;
   }
   b.putImageData(restore,0,0);
@@ -278,8 +291,11 @@ function buildHand(seat,px){
   b.globalCompositeOperation='destination-in';b.drawImage(mask,0,0,w,h);b.globalCompositeOperation='source-over';
   const [moving,g]=surface(w,h,false,px),out=g.createImageData(W,H);
   const [nearHand,fg]=surface(w,h,false,px),frontOut=fg.createImageData(W,H);
-  let lastStrike,hold=0,press=0,lead=1;
+  let lastStrike,hold=0,press=0,lead=1,lift=0;
   const reachPhase={p:0,v:0},wrist={p:0,v:0};
+  function bend(c){
+    c.translate(217,228.2);c.rotate(lift*1.51);c.translate(-217,-228.2);
+  }
   const lanes=[188.0,191.4,196.7,201.4];
   // The dark key tops sit inside the silver deck, never in the moving plate.
   function keyCaps(c,s,finger){
@@ -297,6 +313,7 @@ function buildHand(seat,px){
     c.restore();
   }
   return {base(c){c.drawImage(back,ox,oy,w,h)},draw(c,rig,typing,dt){
+    lift=rig.chin;
     const k=rig.keys[rig.next];
     const strike=rig.strikes??rig.count;
     if(typing&&lastStrike!==undefined&&strike!==lastStrike){hold=.052;lead=[3,2,1,0,0][k.finger]??1}
@@ -331,8 +348,13 @@ function buildHand(seat,px){
         if(ma>.5){fdst[k]=dst[k];fdst[k+1]=dst[k+1];fdst[k+2]=dst[k+2];fdst[k+3]=ma}
       }
     }
-    g.putImageData(out,0,0);fg.putImageData(frontOut,0,0);c.drawImage(moving,ox,oy,w,h);
-  },front(c){keyCaps(c,press*reachPhase.p,lead);c.drawImage(nearHand,ox,oy,w,h)}};
+    g.putImageData(out,0,0);fg.putImageData(frontOut,0,0);
+    if(!lift){c.drawImage(moving,ox,oy,w,h);return;}
+    c.save();bend(c);c.clip(forearm);c.drawImage(elbow,ox,oy,w,h);c.drawImage(moving,ox,oy,w,h);c.restore();
+  },front(c){
+    keyCaps(c,press*reachPhase.p,lead);
+    c.save();if(lift)bend(c);c.drawImage(nearHand,ox,oy,w,h);c.restore();
+  }};
 }
 
 function paintAt(c,plate){
@@ -348,7 +370,7 @@ export async function makeWorkWhale(){
   base.drawImage(body,0,0,N,N);hand.base(base);
   const attention={p:0,v:0},eyes={p:0,v:0},aside={p:0,v:0},upEye={p:0,v:0},cant={p:0,v:0};
   let mode='',since=0,prior,clock=0,lip=0,beam=0;
-  const lidDriver={p:0,v:0};
+  const lidDriver={p:0,v:0},focusDriver={p:0,v:0};
   let eyeMode='',eyeSince=0,arrivedClosed=false;
   function draw(t,amp,rig){
     const next=rig.mode==='reply'?'reply':rig.mode==='read'?'listen':rig.mode==='type'?(rig.beat==='work'?'work':'glance'):rig.mode==='review'?'glance':rig.mode;
@@ -358,13 +380,14 @@ export async function makeWorkWhale(){
     const heart=rig.giftAction==='heart',flower=rig.giftAction==='flower',p=rig.giftProgress;
     const sniff=flower?rise(p,.05,.28)*(1-rise(p,.74,.97)):0;
     const sneaking=mode==='break',checkRoom=sneaking?rise(age%4.8,2.95,3.25)*(1-rise(age%4.8,3.55,3.85)):0;
-    const scan=mode==='scan',thought=mode==='think',nap=mode==='doze';
+    const scan=mode==='scan',thought=mode==='think',nap=mode==='doze',ponder=rig.thought;
     const sweep=(1-Math.cos(2*Math.PI*age/1.4))*.5;
     const dip=nap?.5-.5*Math.cos(2*Math.PI*age/1.65):0;
-    const target=flower?1-.36*sniff:typing?0:sneaking?.69+.17*checkRoom:scan?.51+.17*sweep:nap?.57-.52*dip:mode==='glance'?.38:1;
+    const target=flower?1-.36*sniff:ponder? .80:typing?0:sneaking?.69+.17*checkRoom:scan?.51+.17*sweep:nap?.57-.52*dip:mode==='glance'?.38:1;
     const up=spring(attention,target,6.2,dt),sight=spring(eyes,target,13.5,dt);
     const side=spring(aside,flower?.8:sneaking?1-.8*checkRoom:scan?.30+.70*sweep:0,13,dt);
-    const gazeUp=spring(upEye,thought?1:0,14,dt);
+    const focus=spring(focusDriver,ponder?1:0,15,dt);
+    const gazeUp=spring(upEye,ponder?.44-.20*ponder.search:thought?1:0,14,dt);
     const tilt=spring(cant,heart?6+1.5*Math.sin(2*Math.PI*p):flower?-5.2*sniff:thought?4.2:scan?-1.5-.9*sweep:nap?-2*dip:0,7.5,dt);
     const want=rig.voicing?clamp((amp-.045)*1.30):0;
     lip+=(want-lip)*(1-Math.exp(-(want>lip?28:19)*dt));if(lip<.006)lip=0;
@@ -391,9 +414,17 @@ export async function makeWorkWhale(){
     const downEye=1-sight;
     const gx=3.4*downEye*(1-side)*(1-gazeUp)+5.9*side-4*gazeUp;
     const gy=2.2*downEye*(1-side)*(1-gazeUp)-.45*side-4*gazeUp;
-    drawEyes(c,gx,gy,beam);
+    // One half-lidded eye and a more open one: concentration, not a blink or
+    // the closed-eye smile used for speech. Both use their native hair masks.
+    drawEyes(c,gx,gy+.85*focus,Math.max(beam,.42*focus),Math.max(beam,.23*focus));
     const mw=14.5+lip*9+beam*1.9,mh=1.6+lip*(12.3+beam);
-    c.drawImage(face.mouth,180.8-mw/2,199.5-mh*.53,mw,mh);c.restore();
+    c.drawImage(face.mouth,180.8-mw/2,199.5-mh*.53,mw,mh);
+    const pout=focus*(1-rise(lip,0,.18));
+    if(pout>.001){
+      // The seated painting already has the little pursed mouth we want.
+      c.globalAlpha=pout;c.drawImage(seat,171*px,194*px,20*px,12*px,171,194,20,12);
+    }
+    c.restore();
 
     hand.draw(c,rig,typing,dt);
     c.drawImage(cover,0,0,N,N); // Always put the unbroken screen bevel in front of hair.

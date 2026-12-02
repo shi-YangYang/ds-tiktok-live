@@ -49,7 +49,7 @@ try{
     const mime=['video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));
     const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3000000,audioBitsPerSecond:96000}),chunks=[];
     rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};rec.start(200);
-    const start=performance.now(),regions=[new Set(),new Set()],faces=new Set(),poses=new Set(),stopped={read:new Set(),reply:new Set()};let sampled=-1000,readAt=0,spokenAt=0,maxTyped=0,firstTyped=Number(canvas.dataset.typed);
+    const start=performance.now(),regions=[new Set(),new Set()],faces=new Set(),poses=new Set(),stopped={thinking:new Set(),reply:new Set()};let sampled=-1000,thinkingAt=0,spokenAt=0,maxTyped=0,firstTyped=Number(canvas.dataset.typed);
     const pixels=(x,y,w,h)=>{const p=ctx.getImageData(x,y,w,h).data;let n=2166136261;for(let i=0;i<p.length;i+=12)n=Math.imul(n^p[i],16777619);return n>>>0;};
     const ev=new EventSource('/events');
     window.testResult=new Promise(resolve=>{
@@ -57,8 +57,8 @@ try{
       const deadline=setTimeout(()=>{ev.close();resolve({error:'没有完成来信播音'});},185000);
       let raf;
       const sample=()=>{ctx.drawImage(canvas,0,0,540,960);const ds=canvas.dataset,now=performance.now();
-        poses.add(ds.pose);if(!readAt&&ds.pose==='work'&&now-sampled>90){sampled=now;maxTyped=Number(ds.typed);regions[0].add(pixels(24,506,145,79));regions[1].add(pixels(321,609,50,31));}
-        if(ds.desk in stopped){stopped[ds.desk].add(Number(ds.typed));if(ds.desk==='read'&&!readAt)readAt=now-start;}
+        poses.add(ds.pose);if(!thinkingAt&&ds.pose==='work'&&now-sampled>90){sampled=now;maxTyped=Number(ds.typed);regions[0].add(pixels(24,506,145,79));regions[1].add(pixels(321,609,50,31));}
+        if(ds.desk in stopped){stopped[ds.desk].add(Number(ds.typed));if(ds.desk==='thinking'&&!thinkingAt)thinkingAt=now-start;}
         if(turn && canvas.dataset.playing===turn.id){if(!spokenAt)spokenAt=now-start;const amp=+canvas.dataset.amplitude;peak=Math.max(peak,amp);
         const shown=document.querySelector('#answer').textContent;
         if(ds.pose==='reply'){faces.add(pixels(339,537,36,24));lipPeak=Math.max(lipPeak,+ds.lip);smilePeak=Math.max(smilePeak,+ds.smile);
@@ -77,7 +77,7 @@ try{
           const done=new Promise(r=>rec.addEventListener('stop',r,{once:true}));rec.stop();await done;
           const blob=new Blob(chunks,{type:rec.mimeType}),video=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',').at(-1));f.readAsDataURL(blob);});
           answer=document.querySelector('#answer').textContent;stream.getTracks().forEach(t=>t.stop());resolve({turn,frame,grinFrame,answer,peak,prefixes,video,mime:rec.mimeType,brain:s.brain.label,
-            motion:{actor:canvas.dataset.actor,poses:[...poses],mouthVariants:faces.size,lipPeak,smilePeak,pixelVariants:regions.map(v=>v.size),strokes:maxTyped-firstTyped,holdRead:[...stopped.read],holdReply:[...stopped.reply],resumed},readAt,spokenAt});
+            motion:{actor:canvas.dataset.actor,poses:[...poses],mouthVariants:faces.size,lipPeak,smilePeak,pixelVariants:regions.map(v=>v.size),strokes:maxTyped-firstTyped,holdThinking:[...stopped.thinking],holdReply:[...stopped.reply],resumed},thinkingAt,spokenAt});
         }
       };
     });
@@ -91,10 +91,10 @@ try{
     row.append(n,t);document.querySelector('#chatroom').append(row);
   },{id,question,user});
   const clip=await stage.evaluate(()=>window.testResult);assert(!clip.error,clip.error);
-  await writeFile(resolve(dir,'capture.json'),JSON.stringify({motion:clip.motion,voice:clip.turn?.voice,answer:clip.answer,phaseStartMs:clip.readAt,audioAtMs:clip.spokenAt},null,2));
+  await writeFile(resolve(dir,'capture.json'),JSON.stringify({motion:clip.motion,voice:clip.turn?.voice,answer:clip.answer,phaseStartMs:clip.thinkingAt,audioAtMs:clip.spokenAt},null,2));
   assert(clip.motion.strokes>=2 && clip.motion.pixelVariants.every(n=>n>1),'副屏或键盘边的手没有变化：'+JSON.stringify(clip.motion));
-  assert(clip.motion.holdRead.length===1 && clip.motion.holdReply.length===1 && clip.motion.resumed,'读、答、继续敲键状态异常：'+JSON.stringify(clip.motion));
-  assert(clip.motion.actor==='work-whale'&&['work','listen','reply'].every(p=>clip.motion.poses.includes(p))&&clip.motion.lipPeak>.15&&clip.motion.smilePeak>.80&&clip.motion.mouthVariants>2,'演员表情或转场未跟随播音：'+JSON.stringify(clip.motion));
+  assert(clip.motion.holdThinking.length===1 && clip.motion.holdReply.length===1 && clip.motion.resumed,'思考、回答、继续敲键状态异常：'+JSON.stringify(clip.motion));
+  assert(clip.motion.actor==='work-whale'&&['work','thinking','reply'].every(p=>clip.motion.poses.includes(p))&&clip.motion.lipPeak>.15&&clip.motion.smilePeak>.80&&clip.motion.mouthVariants>2,'演员表情或转场未跟随播音：'+JSON.stringify(clip.motion));
   assert.equal(clip.turn.voice?.candidate,'C3');assert.equal(clip.turn.voice?.reference,'gentle_N10.wav');
   assert.deepEqual(comments.map(e=>[e.user,e.text]),[[user,question]]);
   assert(clip.peak>.13,'画面未检测到实际播音：peak='+clip.peak);
@@ -109,6 +109,6 @@ try{
   const media=resolve(dir,'sea-radio.'+(clip.mime.startsWith('video/mp4')?'mp4':'webm'));
   const file=Buffer.from(clip.video,'base64');await writeFile(media,file);await writeFile(resolve(dir,'on-air.png'),Buffer.from(clip.frame,'base64'));assert(file.length>12000,'Empty recording: '+clip.mime+' '+file.length);
   const evidence={source:'本地模拟弹幕（真实监听器）',received:comments.length,user,question,answer:clip.answer,brain:clip.brain,audio:'PCM 24000 Hz',actualPeak:clip.peak,lengthMs:clip.turn.duration,bubbleEqualsVoiceText:true,duplicate:'ignored',recording:media,recordingBytes:file.length,stageScreenshot:resolve(dir,'on-air.png'),douyin:'未连接'};
-  Object.assign(evidence,{editor,prefixes:clip.prefixes,motion:clip.motion,voice:clip.turn.voice,synthesisMs:clip.turn.computeMs,readAtMs:clip.readAt,audioAtMs:clip.spokenAt});
-  await writeFile(resolve(dir,'turn.json'),JSON.stringify(evidence,null,2)+'\n');console.log('PASS：工位鲸鱼娘敲键、停手读弹幕、带笑播音、气泡逐字、回到工位。');
+  Object.assign(evidence,{editor,prefixes:clip.prefixes,motion:clip.motion,voice:clip.turn.voice,synthesisMs:clip.turn.computeMs,thinkingAtMs:clip.thinkingAt,audioAtMs:clip.spokenAt});
+  await writeFile(resolve(dir,'turn.json'),JSON.stringify(evidence,null,2)+'\n');console.log('PASS：工位鲸鱼娘敲键、停手思考、带笑播音、气泡逐字、回到工位。');
 }finally{await browser.close();}

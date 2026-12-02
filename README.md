@@ -6,7 +6,7 @@ Big Fat Fish alternates between writing code and sneaking in a round of *Pearl D
 
 [Stage screenshot](preview/stage-cloud.png) · [Settings screenshot](preview/settings-cloud.png)
 
-**Whose turn is it?** The message Big Fat Fish is answering stays at the top of the list on the left, just below the work card. Waiting messages follow in order, with a count for any that don't fit. Only her reply appears in the center, a few characters at a time as she speaks.
+**Whose turn is it?** The active message stays at the top left. While its row shows 【思考中】 (thinking), Big Fat Fish rests her chin on one hand, with three little dots by her head. The same row changes to 【回答中】 (answering) when she speaks. Waiting messages follow in order, with a count for any that don't fit. Only her reply appears in the center, a few characters at a time as she speaks.
 
 **How does the pay meter work?** While a stage or its console preview is open, each second of focus earns one fictional fish coin toward a daily goal of 3,600. Breaks count as visits, not paid time; reading, speaking and closing all stages also pause earnings. All windows share the same tally. Reopening resumes the same day's shift, and the totals reset at local midnight. The coins have no monetary value.
 

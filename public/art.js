@@ -191,6 +191,15 @@ function toHand(h,i,p){
 const smooth=(old,n,pace,dt)=>old+(n-old)*(1-Math.exp(-pace*dt));
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ease=v=>(v=clamp(v,0,1),v*v*(3-2*v));
+// One continuous elbow stroke, including a reply that arrives mid-gesture.
+// The shared motion outlives the editor mode; the thought cloud does not.
+function chinLift(m,thinking,dt){
+  const target=Number(thinking),rate=thinking?12:15,z=(m.chin||0)-target;
+  const k=(m.chinSpeed||0)+rate*z,decay=Math.exp(-rate*dt);
+  m.chin=target+(z+k*dt)*decay;m.chinSpeed=(k-rate*(z+k*dt))*decay;
+  if(Math.abs(m.chin-target)<.0006&&Math.abs(m.chinSpeed)<.01){m.chin=target;m.chinSpeed=0;}
+  return m.chin;
+}
 function strikePad(n){
   const p=HAND[n].pad;
   return n===4?[p[0]+1.60,p[1]-.95]:p;
@@ -255,8 +264,12 @@ export function deskClock(files=[],saved={},onSave=()=>{},nextSheet=null,motion=
     // after a reply we continue the same shift without minting a new break.
     const routine=d.gameOpen?(closing?(shift.breakCount%2?'think':'doze'):'break')
       :d.eof||!key?'review':closing?'scan':'type';
-    const mode=cueMode||(scene.speaking?'reply':scene.working||shift?.paused?'read':routine);
+    const mode=cueMode||(scene.speaking?'reply':scene.working?'thinking':shift?.paused?'read':routine);
     d.actAge=mode===d.mode?(d.actAge||0)+dt:0;
+    const thinking=mode==='thinking';
+    d.chin=chinLift(motion,thinking,dt);
+    const ageInThought=d.actAge;
+    d.thought=thinking?{age:ageInThought,search:.5-.5*Math.cos(Math.max(0,ageInThought-.9)*2*Math.PI/4.8)}:null;
     if(mode==='break')d.gameTime+=dt;
     if(handoff||mode!==d.mode){
       if(!handoff&&d.mode==='type')onSave(d);rest();d.mode=mode;d.press=0;
@@ -424,7 +437,7 @@ function terminal(c,d,t){
     for(const token of tokens){const color=token.startsWith('//')?'#9bba9f':/^["']/.test(token)?'#efd396':/^(?:const|function|if|let|await|return|else|new|for|of|export|import|from|async)$/.test(token)?'#e5b8ff':/^\d/.test(token)?'#f6bfa3':/[().;{}]/.test(token)?'#b1bbd3':'#afe1e4';txt(c,token,x,y,8.05,color,550,mono);x+=c.measureText(token).width;}
     if(active&&d.mode!=='scan'&&!d.eof&&(d.press>.12||t%1<.56))rounded(c,Math.min(187,x+.7),y-6.9,1.5,7.8,.75,'#ffe69f');
   }c.restore();
-  rounded(c,7,119,185,10,0,'#293953');txt(c,d.mode==='type'?'●  INSERT':d.mode==='read'?'○  INBOX':d.mode==='reply'?'♫  VOICE':'✓  REVIEW',12,126,5.7,'#a9e8d5',680,mono);
+  rounded(c,7,119,185,10,0,'#293953');txt(c,d.mode==='type'?'●  INSERT':d.mode==='read'||d.mode==='thinking'?'○  INBOX':d.mode==='reply'?'♫  VOICE':'✓  REVIEW',12,126,5.7,'#a9e8d5',680,mono);
   txt(c,doc?(d.eof?'EOF':'Ln '+doc.rows[d.row].line+'  Col '+(d.col+1)):'',186,126,6.3,'#c2d7ed',550,mono,'right');c.restore();
 }
 function keyboard(c,d){
@@ -457,7 +470,7 @@ const clockFace=seconds=>{
   const s=Math.max(0,Math.floor(seconds)), pad=v=>String(v).padStart(2,'0');
   return s>=3600?Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60):pad(Math.floor(s/60))+':'+pad(s%60);
 };
-const actLabel={type:'专心敲代码',scan:'检查代码',think:'歪头想想',doze:'打个小盹',break:'偷偷摸鱼中',read:'正在读弹幕',reply:'正在回弹幕',review:'查看代码'};
+const actLabel={type:'专心敲代码',scan:'检查代码',think:'歪头想想',doze:'打个小盹',break:'偷偷摸鱼中',read:'正在读弹幕',thinking:'思考中',reply:'正在回弹幕',review:'查看代码'};
 export const giftActionLabels=Object.freeze({heart:'歪头冒爱心',flower:'闭眼闻花',patrol:'切屏装忙'});
 
 // A small sign resting over the desk’s front lip, anchored in scene coordinates.
@@ -644,6 +657,25 @@ async function classicAvatar(){
 function atMonitor(c,classic,draw){
   c.save();if(!classic){c.translate(2,635*(1-.88));c.scale(.88,.88);}draw(c);c.restore();
 }
+// Two pearls lead to a small hand-inked cloud, clear of the eyes and the
+// central caption lane. Only its three ink dots move during a long pause.
+const cloudInk='M-23 9 C-34 8 -35 -4 -26 -9 C-27 -19 -14 -24 -7 -17 C0 -27 16 -23 18 -14 C32 -16 38 -4 30 4 C32 14 21 19 13 15 C7 23 -5 22 -10 15 C-17 19 -23 15 -23 9Z';
+function thoughtCloud(c,{thought},classic){
+  if(!thought)return;
+  const show=ease(thought.age/.19);
+  c.save();c.translate(classic?451:461,classic?324:350);c.globalAlpha=show;
+  const size=.88+.12*show;c.scale(size,size);
+  const rim='#523f58',paper='#fff4d9';
+  for(const [x,y,r] of [[-27,30,2.8],[-20,23,4.5]]){
+    dot(c,x,y,r+1.2,rim);dot(c,x,y,r,paper);
+  }
+  shape(c,cloudInk,paper,rim,2.1);
+  for(let i=0;i<3;i++){
+    const p=(thought.age/1.55-i*.18+2)%1,lift=Math.sin(Math.PI*Math.min(1,p/.48))**2;
+    dot(c,(i-1)*11,-.5-3*lift,3.1+.6*lift,rim);
+  }
+  c.restore();
+}
 // Gift props stay beside the performer; neither captions nor viewer rows move.
 function giftProp(c,rig,classic){
   const p=rig.giftProgress,kind=rig.giftAction;
@@ -728,7 +760,7 @@ export function createArt(canvas,identity){
     c.setTransform(1,0,0,1,0,0);c.drawImage(front,0,0);
     c.setTransform(kx,0,0,ky,dx*kx,dy*ky);atMonitor(c,classic,ctx=>terminal(ctx,rig,t));
     if(classic){keyboard(c,rig);if(loaded)avatar.hands(c,rig);}else if(loaded)avatar.foreground(c);
-    if(loaded)giftProp(c,rig,classic);
+    if(loaded){thoughtCloud(c,rig,classic);giftProp(c,rig,classic);}
     drawGiftBoard(s.giftGuide,t);
     canvas.dataset.beat=rig.beat;canvas.dataset.desk=rig.mode;canvas.dataset.giftAction=rig.giftAction;canvas.dataset.giftBeat=rig.giftBeat;canvas.dataset.typed=String(rig.count);canvas.dataset.pressed=String(rig.next)+':'+rig.press.toFixed(2);
     canvas.dataset.source=rig.files[rig.file]?.name||'';canvas.dataset.cursor=rig.row+':'+rig.col;

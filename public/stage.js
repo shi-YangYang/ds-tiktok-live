@@ -123,7 +123,7 @@ function frame(ts){
   const age=display?now-(display.startAt+display.duration):Infinity;
   const chatOpacity=working||turn?1:Math.max(0,Math.min(1,(8500-age)/650));
   const isGift=(working||display)?.kind==='gift';
-  const currentStatus=working?'【准备中】':inTime?(isGift?'【答谢中】':'【回答中】'):display&&chatOpacity>0?(isGift?'【已答谢】':'【已回答】'):'';
+  const currentStatus=working?'【思考中】':inTime?(isGift?'【答谢中】':'【回答中】'):display&&chatOpacity>0?(isGift?'【已答谢】':'【已回答】'):'';
   const giftAct=inTime&&turn.kind==='gift'?{action:turn.action,user:turn.user,gift:turn.gift,startedAt:turn.startAt,endsAt:turn.startAt+turn.duration}:null;
   const view={display,speaking,working,caption,shift:state.shift,chatOpacity,waiting,currentStatus,giftAct,giftGuide};
   if(statusNode.textContent!==currentStatus)statusNode.textContent=currentStatus;

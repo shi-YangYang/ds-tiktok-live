@@ -156,11 +156,26 @@ function installArmRig(P,model,limbs,seat,app){
   const widths=[[0,4.6],[.10,11.4],[.24,14.5],[.43,12.8],[.64,13.7],[.80,12.6],[.90,10.2],[1,8.7]];
   const width=t=>{let k=1;while(k<widths.length-1&&t>widths[k][0])k++;
     const [a,x]=widths[k-1],[b,y]=widths[k];return mix(x,y,ease((t-a)/(b-a)));};
+  const lipIndex=core.getDrawableIndex('ArtMesh42');
+  let posedHands,frontFold;
   function pose(d){
+    posedHands=d.hands;frontFold=null;
+    const lift=d.chin;
+    if(lift){
+      // Track the posed lip in stage space. The same wrist goes to both the
+      // fabric mesh and the palm painter; no spare hand stays at the keyboard.
+      const lip=positions(baseVerts(lipIndex)),xs=lip.map(p=>p[0]),ys=lip.map(p=>p[1]);
+      const cx=seat.x+seat.scale*(Math.min(...xs)+Math.max(...xs))/2;
+      const cy=seat.y+seat.scale*(Math.min(...ys)+Math.max(...ys))/2,h=d.hands[1];
+      const hand={...h,x:mix(h.x,cx+24,lift)+4*Math.sin(lift*Math.PI),y:mix(h.y,cy+28,lift),
+        roll:mix(h.roll,-2.65,lift),fingers:h.fingers.map(f=>({...f,y:mix(f.y,f.y*.62,lift),curl:mix(f.curl,.85,lift)}))};
+      posedHands=[d.hands[0],hand];
+    }
     for(const [side,arm] of arms.entries()){
-      const h=d.hands[side],v=arm.track(baseVerts(arm.index)),s=[seat.x+seat.scale*v[0],seat.y+seat.scale*v[1]];
-      const travel=h.x-(side?385:314),w=[h.x,h.y];
-      const e=[(side?411:272)+travel*.42,Math.min(617+(side?-1.6:0)+travel*arm.spec.side*.045,h.y-15)];
+      const h=posedHands[side],v=arm.track(baseVerts(arm.index)),s=[seat.x+seat.scale*v[0],seat.y+seat.scale*v[1]];
+      const rest=d.hands[side],travel=rest.x-(side?385:314),w=[h.x,h.y];
+      const e=[(side?411:272)+travel*.42,Math.min(617+(side?-1.6:0)+travel*arm.spec.side*.045,rest.y-15)];
+      if(side&&lift){e[0]=mix(e[0],s[0]+27,lift);e[1]=mix(e[1],s[1]+33,lift);}
       const a=toward(s,e),b=toward(e,w),root=add(s,a,-12),na=normal(a);
       // A circular fillet joins both bones tangentially. Bound the inner
       // radius by the available forearm length so neither rail ever folds back.
@@ -170,6 +185,7 @@ function installArmRig(P,model,limbs,seat,app){
       const start=add(e,a,-trim),centre=add(start,na,sign*radius),end=add(e,b,trim);
       const wristAngle=Math.atan2(Math.cos(h.roll),arm.spec.side*Math.sin(h.roll));
       const twist=Math.max(-.39,Math.min(.39,wristAngle-Math.atan2(b[1],b[0])));
+      const rails=side&&lift?[[],[]]:null;
       for(let j=0;j<=rows;j++){
         const t=j/rows,l=t*length;let p,tangent;
         if(l<pre){p=add(root,a,l);tangent=a;}
@@ -180,9 +196,15 @@ function installArmRig(P,model,limbs,seat,app){
         const inner=mix(w0,Math.min(w0,radius*.73),near);
         for(let i=0;i<=cols;i++){
           const f=i/cols*2-1,k=f*(f*sign>0?inner:w0);
-          const x=(p[0]+n[0]*k-seat.x)/seat.scale,y=(p[1]+n[1]*k-seat.y)/seat.scale,at=(j*(cols+1)+i)*2;
+          const posX=p[0]+n[0]*k,posY=p[1]+n[1]*k;
+          if(rails&&l>pre*.65&&(i===0||i===cols))rails[Number(i>0)].push([posX,posY]);
+          const x=(posX-seat.x)/seat.scale,y=(posY-seat.y)/seat.scale,at=(j*(cols+1)+i)*2;
           arm.out[at]=inv.a*x+inv.c*y+inv.tx;arm.out[at+1]=inv.b*x+inv.d*y+inv.ty;
         }
+      }
+      if(rails){
+        const [first,...outline]=rails[0].concat(rails[1].reverse());
+        frontFold=new Path2D();frontFold.moveTo(...first);for(const p of outline)frontFold.lineTo(...p);frontFold.closePath();
       }
     }
   }
@@ -205,11 +227,12 @@ function installArmRig(P,model,limbs,seat,app){
   let foreground=false,desk;
   core.getDrawableDynamicFlagIsVisible=i=>!hidden.has(i)&&(!foreground||strips.has(i))&&vis(i);
   const draw=im.draw.bind(im);im.draw=gl=>{if(!foreground&&desk)pose(desk);return draw(gl);};
-  return {set(d){desk=d;},front(render){foreground=true;try{render();}finally{foreground=false;}}};
+  return {set(d){desk=d;},get hands(){return posedHands;},get frontFold(){return frontFold;},
+    front(render){foreground=true;try{render();}finally{foreground=false;}}};
 }
 // The desk clock still controls the hands. Its look-up/rest beats now read
 // as a grin and a happy exhale, not a plea and a sigh.
-const faceBeat={work:'type',peek:'beam',sigh:'afterglow',read:'listen',reply:'chat',review:'rest',break:'sneak',scan:'scan',think:'think',doze:'doze'};
+const faceBeat={work:'type',peek:'beam',sigh:'afterglow',read:'listen',reply:'chat',review:'rest',break:'sneak',scan:'scan',think:'think',thinking:'thinking',doze:'doze'};
 // eyelids L/R, gaze X/Y, head X/Y/Z, shoulders, mouth form, silent opening,
 // native smile-eye blend and cheek puff. All resting mouths turn up.
 const acting={
@@ -222,6 +245,7 @@ const acting={
   sneak:     [.84,.91,-.85,-.06,-12,1, 4, 0,.96,.18,.56,.14],
   scan:      [.78,.80,-.85,-.20,-10,-3, 1,-1,.86,.08,.34,.08],
   think:     [.99,.99, .50,.70,   4, 7,-9,-1,.95,.10,.47,.19],
+  thinking:  [.51,.76, .82,.54,   2, 1, 0, 0,.19,  0,.16,.36],
   doze:      [0,0,     -.12,-.4, -2,-3, 5, 1,.94,.04,.55,.09],
 };
 const smilePose=(pose,strength)=>{
@@ -251,7 +275,7 @@ function smileContours(P,model){
       l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
     }}return {x:(l+r)/2,y:(t+b)/2,w:r-l,h:b-t};
   };
-  let pending=true,openL=1,openR=1,joy=0,gap=0;
+  let pending=true,openL=1,openR=1,joy=0,gap=0,pursed=0;
   function update(){
     const e=lids.map(i=>box([i])),ang=Math.atan2(e[1].y-e[0].y,e[1].x-e[0].x);
     const co=Math.cos(ang),sn=Math.sin(ang),lip=box(mouth.map(m=>m.i));
@@ -269,11 +293,11 @@ function smileContours(P,model){
     }
     // Widen the corners and deepen the lower bowl when laughing. Scaling the
     // same native shapes does not invent a mouth opening in a silent syllable.
-    remap(mouth,lip,(x,y)=>[x*(.07+.27*joy),y*(.07+.69*joy*gap)+.88*joy*gap]);
+    remap(mouth,lip,(x,y)=>[x*(.07+.27*joy-.52*pursed),y*(.07+.69*joy*gap)+.88*joy*gap]);
     pending=false;
   }
   core.getDrawableVertices=i=>{if(!mapped.has(i))return read(i);if(pending)update();return mapped.get(i);};
-  return (l,r,s,g)=>{openL=l;openR=r;joy=s;gap=g;pending=true;};
+  return (l,r,s,g,p)=>{openL=l;openR=r;joy=s;gap=g;pursed=p;pending=true;};
 }
 
 // Strengthen just the model's painted cheek tint, using its original UVs,
@@ -309,10 +333,10 @@ export async function makeAvatar() {
   const model=await L.from('/skin/small.model3.json',{autoUpdate:false,autoInteract:false,motionPreload:'NONE'});app.stage.addChild(model);const whole=model.getLocalBounds();
   const sc=(side-12)/Math.max(whole.width,whole.height);model.scale.set(sc);model.position.set((side-whole.width*sc)/2-whole.x*sc,(side-whole.height*sc)/2-whole.y*sc);
   const im=model.internalModel,core=im.coreModel,set=(id,v)=>core.setParameterValueById(id,v);
-  const seat={x:-2,y:seatHeight,scale:.79},posture={type:.5,beam:-2.0,afterglow:.1,listen:-1.4,chat:-.6,rest:.5,sneak:.3,scan:.2,think:-1.4,doze:1.1};
+  const seat={x:-2,y:seatHeight,scale:.79},posture={type:.5,beam:-2.0,afterglow:.1,listen:-1.4,chat:-.6,rest:.5,sneak:.3,scan:.2,think:-1.4,thinking:-1.4,doze:1.1};
   const f=[...acting.type],paces=[14,14,14,13,6.2,6.1,5.8,4.9,12,11,12,5];
   let shape,blush;
-  let age=0,sink=.5,a=0,t=null,hat=false,voicing=false,beat='type',clock=0,blinkAge=2,nextBlink=2.7,blinks=0;
+  let age=0,sink=.5,a=0,t=null,hat=false,voicing=false,chin=0,beat='type',clock=0,blinkAge=2,nextBlink=2.7,blinks=0;
   im.on('beforeModelUpdate',()=>{
     const blink=age=>1-ease(age/.078)*(1-ease((age-.103)/.138));
     const l=f[0]<.024?0:f[0]*blink(blinkAge),r=f[1]<.024?0:f[1]*blink(blinkAge-.012);
@@ -331,13 +355,13 @@ export async function makeAvatar() {
     const opening=voicing?a:f[9];
     set('ParamMouthOpenY',opening);set('JawOpen',opening*.63);set('ParamMouthForm',f[8]);
     set('ParamMouthX',.025);set('Param89',hat?1:0);
-    shape?.(l,r,f[10],opening);blush?.(f[10]);
+    shape?.(l,r,f[10],opening,chin*(voicing?1-ease(a/.2):1));blush?.(f[10]);
   });
   model.update(30);app.renderer.render(app.stage);
   const armRig=installArmRig(P,model,limbs,seat,app);shape=smileContours(P,model);blush=rosyCheeks(P,model);
   const draw=(seconds,amp,desk,wear=false)=>{
     const dt=t===null?1/30:Math.min(.080,Math.max(0,seconds-t));t=seconds;clock+=dt;
-    a=unit(amp*1.35);hat=wear;voicing=desk.voicing;
+    a=unit(amp*1.35);hat=wear;voicing=desk.voicing;chin=desk.chin;
     const next=faceBeat[desk.beat]||faceBeat[desk.mode]||'type';
     if(next!==beat){age=0;beat=next;}
     age+=dt;blinkAge+=dt;nextBlink-=dt;
@@ -355,6 +379,8 @@ export async function makeAvatar() {
       // Eyes meet the viewer just before they crinkle; one held smile, not lip flaps.
       const look=1-ease((age-.10)/.23);
       aim[0]=.85*look;aim[1]=.87*look;aim[9]=.84-.39*look+.06*pulse(age,.55,.18,.19,.3);
+    }else if(beat==='thinking'){
+      aim[2]-=.50*desk.thought.search;
     }else if(beat==='listen'){
       const greet=pulse(age,.17,.22,.50,.36);smilePose(aim,greet);aim[2]+=.20*greet;
     }else if(beat==='chat'){
@@ -378,12 +404,15 @@ export async function makeAvatar() {
   function paint(c){c.drawImage(view,seat.x,seat.y,side*seat.scale,side*seat.scale);}
   // Only the tabletop erases an already-drawn sleeve. Never paste a
   // rectangular foreground strip starting halfway up a visible elbow.
-  const palmLayer=document.createElement('canvas'),left=243,top=608,pw=191,ph=64;
+  const palmLayer=document.createElement('canvas'),left=243,top=452,pw=191,ph=672-top;
   palmLayer.width=pw*2;palmLayer.height=ph*2;const palms=palmLayer.getContext('2d');
   function hands(c,d){
     armRig.front(()=>app.renderer.render(app.stage));
+    // Only the folded elbow-to-cuff part passes in front of the apron; the
+    // armhole stays tucked behind the original white shoulder frill.
+    if(armRig.frontFold){c.save();c.clip(armRig.frontFold);c.drawImage(view,seat.x,seat.y,side*seat.scale,side*seat.scale);c.restore();}
     palms.setTransform(1,0,0,1,0,0);palms.clearRect(0,0,pw*2,ph*2);palms.setTransform(2,0,0,2,-2*left,-2*top);
-    for(let i=0;i<2;i++)handInk(palms,d.hands[i],-limbs[i].side);
+    for(let i=0;i<2;i++)handInk(palms,armRig.hands[i],-limbs[i].side);
     // Hide just the skin behind the painted hem, not the apron behind the arm.
     palms.globalCompositeOperation='destination-out';palms.drawImage(view,seat.x,seat.y,side*seat.scale,side*seat.scale);
     palms.globalCompositeOperation='source-over';c.drawImage(palmLayer,left,top,pw,ph);
