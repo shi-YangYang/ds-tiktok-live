@@ -77,7 +77,7 @@ export function makeConfiguredBrain(file,local){
   return {
     settings:()=>visible(saved),
     get state(){return saved.mode==='local'?{...local.state,mode:'local'}:{
-      label:active?.error?'模型未就绪':active?.ok?'API 已连接':'API 已配置',error:active?.error||'',mode:'api'
+      label:active?.error?'模型未就绪':active?.ok?'API 已连接':'API 已配置',error:active?.error||'',mode:'api',phase:active?.error?'error':active?.ok?'ready':'configured'
     };},
     async ready(){if(saved.mode==='local')await local.ready();},
     save(data){

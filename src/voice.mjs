@@ -36,7 +36,7 @@ export function makeGentleVoice(base,runtime,changed){
   function warm(){
     if(child&&phase==='ready')return Promise.resolve(meta);if(boot)return boot;
     if(bundled&&!voiceEnvReady(base,runtime)){
-      phase='error';problem='请在「直播设置」点「准备直播资源」，让内置运行环境载入温柔声库。';changed();return Promise.reject(Error(problem));
+      phase='error';problem='语音模型未安装。';changed();return Promise.reject(Error(problem));
     }
     phase='loading';problem='';changed();
     const proc=spawn(voicePython(runtime),['-u',join(base,'scripts/gentle_worker.py')],{
@@ -48,7 +48,7 @@ export function makeGentleVoice(base,runtime,changed){
         if(child!==proc)return;child=null;boot=null;phase='error';meta=null;problem=message;clearTimeout(timer);
         for(const x of jobs.values())x.reject(Error(message));jobs.clear();reject(Error(message));changed();
       }
-      proc.once('error',e=>die(e.code==='ENOENT'?(process.env.FISH_DESKTOP==='1'?'尚未安装温柔 C3 运行环境，请查看设置窗口的首次准备说明':'请先运行 npm run setup:voice 安装温柔声库'):e.message));
+      proc.once('error',e=>die(e.code==='ENOENT'?(process.env.FISH_DESKTOP==='1'?'语音模型未安装。':'请先运行 npm run setup:voice 安装温柔声库'):e.message));
       proc.once('exit',(code,sig)=>{die('C3 进程退出：'+(sig||code));});
       const lines=createInterface({input:proc.stdout});
       lines.on('line',line=>{

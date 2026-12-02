@@ -24,4 +24,4 @@ if (!await valid(dest)) {
   }
   if (!await valid(dest)) throw Error('模型下载未完成，重新运行 npm run setup 即可。');
 }
-console.log('本机中文模型就绪：' + dest);
+console.log('本机回复模型文件已校验：' + dest);

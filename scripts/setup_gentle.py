@@ -65,4 +65,4 @@ if __name__=='__main__':
  with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
   jobs=[pool.submit(fn) for fn in [sources,dependencies,weights]]
   for j in jobs:j.result()
- print('温柔播音安装完毕。重启电台即可载入 C3。')
+ print('语音模型和运行组件已安装。')

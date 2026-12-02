@@ -15,7 +15,6 @@
     <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
     <symbol id="i-room" viewBox="0 0 24 24"><path d="M5 18v-3a7 7 0 0 1 14 0v3M8 18v-3a4 4 0 0 1 8 0v3"/><circle cx="12" cy="17" r="1.3"/></symbol>
-    <symbol id="i-gift" viewBox="0 0 24 24"><path d="M3 9h18v4H3zM5 13v7h14v-7M12 9v11"/><path d="M12 9S7 9 7 6a2 2 0 0 1 4-1l1 4 1-4a2 2 0 0 1 4 1c0 3-5 3-5 3z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m10 9 5 3-5 3z"/></symbol>
     <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 9l6 6m0-6-6 6"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 11 20 4l-6 16-3-7-7-2Zm7 2 9-9"/></symbol>
@@ -51,16 +50,15 @@
     </section>
     <div id="setting-tabs" role="tablist" aria-label="设置分类" hidden>
       <button type="button" role="tab" id="tab-room" aria-controls="panel-room" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="#i-room"/></svg>直播间</button>
-      <button type="button" role="tab" id="tab-model" aria-controls="panel-model" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg>对话模型</button>
-      <button type="button" role="tab" id="tab-trial" aria-controls="panel-trial" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>互动调试</button>
-      <button type="button" role="tab" id="tab-rules" aria-controls="panel-rules" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-gift"/></svg>礼物回应</button>
+      <button type="button" role="tab" id="tab-model" aria-controls="panel-model" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg>回复模型</button>
+      <button type="button" role="tab" id="tab-trial" aria-controls="panel-trial" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>本机试播</button>
       <button type="button" role="tab" id="tab-resources" aria-controls="panel-resources" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg>舞台与资源</button>
     </div>
     <div class="console">
       <section id="panel-room" aria-labelledby="room-title">
         <header class="section-head">
           <h2 id="room-title">直播间</h2>
-          <span id="phase" class="phase" data-tone="wait">连接中</span>
+          <span id="phase" class="phase" data-tone="wait">状态未知</span>
         </header>
         <form id="room">
           <label for="url">抖音直播间链接或房间号</label>
@@ -80,41 +78,40 @@
         </div>
       </section>
       <section id="panel-model" class="trial-section" aria-labelledby="model-title">
-        <header class="section-head"><h2 id="model-title">对话模型</h2></header>
+        <header class="section-head"><h2 id="model-title">回复模型</h2></header>
         <form id="model-form" autocomplete="off">
           <fieldset id="model-fields" disabled>
             <legend class="visually-hidden">回复模型设置</legend>
             <div class="mode-switch" role="radiogroup" aria-label="回复方式">
               <label><input type="radio" name="model-mode" value="local" checked><span>本机模型</span></label>
-              <label><input type="radio" name="model-mode" value="api"><span>模型 API</span></label>
+              <label><input type="radio" name="model-mode" value="api"><span>模型接口</span></label>
             </div>
-            <p id="local-model-note" class="note">在本机生成弹幕回复。</p>
             <div id="api-model-fields" hidden>
-              <label for="model-base">接口地址 <small>OpenAI 兼容</small></label>
+              <label for="model-base">接口地址 <small>兼容 OpenAI 格式</small></label>
               <input id="model-base" type="url" placeholder="https://api.deepseek.com/v1" spellcheck="false" autocapitalize="off">
               <div class="label-line"><label for="model-key">API 密钥</label><button id="clear-model-key" type="button" class="text-btn" hidden>清除已存密钥</button></div>
               <input id="model-key" type="password" autocomplete="new-password" placeholder="按服务要求填写" spellcheck="false" autocapitalize="off">
               <label for="model-id">模型 ID</label>
               <div class="room-row">
-                <input id="model-id" type="text" placeholder="填写 ID 或从接口获取" spellcheck="false" autocapitalize="off">
-                <button id="fetch-models" type="button" class="secondary-btn">获取模型 ID</button>
+                <input id="model-id" type="text" placeholder="输入或从列表选择" spellcheck="false" autocapitalize="off">
+                <button id="fetch-models" type="button" class="secondary-btn">获取模型列表</button>
               </div>
-              <label id="model-options-wrap" class="model-options" hidden>可用模型
+              <label id="model-options-wrap" class="model-options" hidden>模型列表
                 <select id="model-options"></select>
               </label>
             </div>
             <div class="model-actions">
-              <button id="test-model" type="button" class="secondary-btn" hidden>测试连接</button>
+              <button id="test-model" type="button" class="secondary-btn" hidden>测试回复</button>
               <button id="save-model" type="submit">保存设置</button>
             </div>
           </fieldset>
-          <p id="model-status" class="rules-status" role="status" aria-live="polite"></p>
+          <p id="model-status" role="status" aria-live="polite"></p>
           <button id="reload-model" type="button" class="text-btn" hidden>重新读取设置</button>
         </form>
       </section>
       <section id="panel-trial" class="trial-section" aria-labelledby="trial-title">
-        <header class="section-head"><h2 id="trial-title">互动调试</h2></header>
-        <p id="trial-note" class="note">调试弹幕不会发到抖音。</p>
+        <header class="section-head"><h2 id="trial-title">本机试播</h2></header>
+        <p id="trial-note" class="note">试播内容不发送到抖音。</p>
         <form id="trial">
           <div class="nickname">
             <label for="name">观众昵称</label>
@@ -123,22 +120,22 @@
           <label for="msg">弹幕内容</label>
           <textarea id="msg" maxlength="140" rows="3" placeholder="大肥鱼，今天在忙什么？" aria-describedby="trial-note" required></textarea>
           <div class="send-row">
-            <button id="send" type="submit" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>发送调试弹幕</button>
+            <button id="send" type="submit" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>试发弹幕</button>
           </div>
         </form>
         <div class="gift-trial">
-          <label for="gift-choice">模拟收到礼物</label>
+          <label for="gift-choice">礼物</label>
           <div class="room-row">
-            <select id="gift-choice" disabled><option>正在读取规则…</option></select>
-            <button id="trial-gift" class="secondary-btn" type="button" disabled>免费模拟</button>
+            <select id="gift-choice" disabled><option value="">正在读取礼物…</option></select>
+            <button id="trial-gift" class="secondary-btn" type="button" disabled>模拟送礼</button>
           </div>
-
+          <p id="gift-state" role="status"></p>
         </div>
       </section>
-      <div class="readiness" aria-label="播出状态">
-        <h3 class="desktop-only">播出状态</h3>
-        <span><i id="brain-led"></i><span id="brain">回复状态待定</span></span>
-        <span><i id="voice-led"></i><span id="voice">播音状态待定</span></span>
+      <div class="readiness" aria-label="弹幕回复状态">
+        <h3 class="desktop-only">弹幕回复</h3>
+        <span><i id="brain-led"></i><span id="brain">生成回答：检查中</span></span>
+        <span><i id="voice-led"></i><span id="voice">合成语音：检查中</span></span>
       </div>
       <p id="feedback" role="status" aria-atomic="true"></p>
 
@@ -147,36 +144,16 @@
         <div class="setting-line"><span>采集窗口</span><strong>【大肥鱼】</strong></div>
         <div class="setting-line" id="capture-sizes" hidden><span>舞台尺寸</span><div class="size-options"><a href="/desktop-ui/stage-fit" target="_self">适应屏幕</a><a href="/desktop-ui/stage-1080" target="_self">1080 × 1920</a></div></div>
         <div class="resource-head"><h3>本机资源</h3><button id="resources-refresh" class="text-btn" type="button">重新检查</button></div>
-        <dl id="resources"><div><dt>工位角色</dt><dd data-res="actor">—</dd></div><div><dt>对话模型</dt><dd data-res="model">—</dd></div><div><dt>温柔声库</dt><dd data-res="voiceInstalled">—</dd></div><div><dt>弹幕浏览器</dt><dd data-res="browser">—</dd></div></dl>
+        <dl id="resources"><div><dt>工位角色</dt><dd data-res="actor">—</dd></div><div><dt>回复模型</dt><dd data-res="model">—</dd></div><div><dt>语音合成模型</dt><dd data-res="voiceInstalled">—</dd></div><div><dt>读取弹幕的浏览器</dt><dd data-res="browser">—</dd></div></dl>
         <p id="resource-status" role="status" class="resource-sub"></p>
         <p id="setup-hint" class="resource-sub"></p>
         <details><summary>数据目录</summary><code id="data-dir">—</code></details>
       </section>
-      <div id="setup-action" hidden><a href="/desktop-ui/setup-resources" target="_self" id="prepare-assets" class="resource-link">准备直播资源</a><span class="resource-sub">首次下载约 6.5 GB 模型，另含播音依赖</span></div>
-      <section id="panel-rules" class="trial-section" aria-labelledby="rules-title">
-        <header class="section-head"><h2 id="rules-title">礼物回应</h2></header>
-        <p class="note">先说完当前回复，再优先答谢礼物。</p>
-        <p id="gift-state" role="status"></p>
-        <form id="gift-rules">
-          <fieldset id="rule-fields" disabled>
-            <div id="rule-list"></div>
-            <div class="rule-actions">
-              <button id="add-rule" class="secondary-btn" type="button">添加礼物</button>
-              <button id="save-rules" type="submit" disabled>保存规则</button>
-            </div>
-          </fieldset>
-          <p id="rules-status" class="rules-status" role="status">正在读取规则…</p>
-          <button id="retry-rules" type="button" class="text-btn" hidden>重新读取规则</button>
-        </form>
-        <template id="rule-template">
-          <div class="gift-rule">
-            <label>礼物名称<input name="gift" type="text" required autocomplete="off" placeholder="最多 32 字"></label>
-            <label>动作<select name="action"><option value="heart">歪头冒爱心</option><option value="flower">闭眼闻花</option><option value="patrol">切屏装忙</option></select></label>
-            <label class="rule-line">台词<input name="line" type="text" required autocomplete="off" placeholder="收到礼物时说什么？最多 80 字"></label>
-            <button class="text-btn remove-rule" type="button">删除</button>
-          </div>
-        </template>
-      </section>
+      <div id="setup-action" hidden>
+        <button id="prepare-assets" type="button" class="secondary-btn" hidden>下载模型</button>
+        <span id="setup-progress" class="resource-sub" role="status"></span>
+        <span id="download-size" class="resource-sub" hidden>首次约 6.5 GB，另需下载运行组件</span>
+      </div>
     </div>
   </main>
   <script src="/studio.js" type="module"></script>

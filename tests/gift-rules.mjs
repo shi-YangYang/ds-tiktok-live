@@ -1,28 +1,22 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { makeGiftRules } from '../src/gift-rules.mjs';
+import { wavDuration } from '../src/voice.mjs';
 
-const dir=mkdtempSync(join(tmpdir(),'gift-rules-')),file=join(dir,'gift-rules.json');
-try{
-  const store=makeGiftRules(file);
-  assert.deepEqual(store.list().map(r=>[r.gift,r.action]),[['小心心','heart'],['玫瑰','flower'],['墨镜','patrol']]);
-  const rule={gift:'贝壳',action:'flower',line:'贝壳开花啦！'},saved=[rule];
-  assert.deepEqual(store.replace(saved),saved);
-  assert.deepEqual(makeGiftRules(file).match('贝壳'),rule);
-  assert.equal(store.match('金贝壳'),null);assert.equal(store.match('玫瑰'),null);
-  store.list()[0].line='只改了快照';assert.deepEqual(store.match('贝壳'),rule);
-  const before=readFileSync(file,'utf8');
-  for(const invalid of [null,[null],[rule,{...rule,gift:' 贝壳 '}],Array(33).fill(rule),
-    [{...rule,gift:' ' }],[{...rule,gift:'🐟'.repeat(33)}],[{...rule,line:'字'.repeat(81)}],
-    [{...rule,line:'换\n行'}],[{...rule,line:123}],[{...rule,action:'new-action'}]]){
-    assert.throws(()=>store.replace(invalid));
-  }
-  assert.equal(readFileSync(file,'utf8'),before);assert.deepEqual(store.list(),saved);
-  renameSync(dir,dir+'-offline');
-  try{assert.throws(()=>store.replace([]),/保存失败/);assert.deepEqual(store.list(),saved);}
-  finally{renameSync(dir+'-offline',dir);}
-  assert.deepEqual(store.replace([]),[]);assert.deepEqual(makeGiftRules(file).list(),[]);
-  console.log('PASS：礼物精确匹配、规则校验、原子保存与重启恢复；保存失败保留旧规则，空列表可停用。');
-}finally{rmSync(dir,{recursive:true,force:true});}
+const store=makeGiftRules();
+const expected=[
+  ['小心心','heart','接住小心心啦！我也比一颗，放进你手心。'],
+  ['玫瑰','flower','谢谢你的玫瑰！我把它插在键盘旁，今天的工位开花啦。'],
+  ['墨镜','patrol','收到墨镜！嘘，老板巡岗，让我装一会儿认真鱼。']
+];
+assert.deepEqual(store.list(),expected.map(([gift,action,line])=>({gift,action,line})));
+assert.equal(store.match('小玫瑰'),null);
+await assert.rejects(store.audioFor('小玫瑰'),/没有对应的礼物录音/);
+for(const [gift,action,line] of expected){
+  assert.deepEqual(store.match(gift),{gift,action,line});
+  const {buffer,duration,voice,computeMs}=await store.audioFor(gift);
+  assert.equal(duration,wavDuration(buffer));assert(duration>1000);
+  assert.equal(voice.style,'gentle');assert.equal(voice.candidate,'C3');
+  assert.equal(voice.reference,'gentle_N10.wav');assert.equal(voice.sampleRate,24000);
+  assert.equal(computeMs,0);
+}
+console.log('PASS：三种礼物精确匹配固定台词及温柔 C3 / N10 录音，播放无需合成。');

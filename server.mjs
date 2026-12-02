@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { createInterface } from 'node:readline';
+import { makeDesktopSetup } from './src/desktop-setup.mjs';
 import { fileURLToPath } from 'node:url';
 import { join, basename, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -31,9 +33,10 @@ async function saveRoomPreference(input){
 const modelPath=process.env.FISH_MODEL||join(runtime,'models/qwen.gguf');
 const brain=makeConfiguredBrain(join(runtime,'model-settings.json'),makeBrain(modelPath));
 const voice=makeGentleVoice(base,runtime,broadcast);
+const setup=desktop?makeDesktopSetup({inventory:desktopStatus,brain,voice,changed:broadcast}):null;
 const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
 const listeners=new Set(), audio=new Map(), queue=makeCommentQueue(), gifts=makeGiftQueue();
-const rules=makeGiftRules(join(runtime,'gift-rules.json'));
+const rules=makeGiftRules();
 let active=null,last=null,working=null,busy=false,problem='',epoch=0;
 const counts={answered:0,failed:0,giftAnswered:0,giftFailed:0};
 function shiftState(){return shift.update(stages.size>0 && !working && !active);}
@@ -43,7 +46,7 @@ function state(){
   const currentGift=slot?{id:slot.commentId??slot.id,user:slot.user,gift:slot.gift,count:slot.count,
     line:slot.line,action:slot.action,phase:working||Date.now()<active.startAt?'preparing':'playing'}:null;
   const guide=rules.list().map(({gift,action})=>({gift,action}));
-  return {shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:brain.state,voice:voice.state,
+  return {...(setup?{setup:setup.state}:{}),shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:brain.state,voice:voice.state,
     counts:{...counts,accepted:queue.accepted,skipped:queue.skipped},pending:waiting.length,waiting,working,turn:active,last,problem};
 }
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
@@ -79,7 +82,7 @@ async function run(){
       try {
         const answer=isGift?q.line:await brain.answer(q.text);
         if(gen!==epoch)continue;
-        const {buffer,duration,voice:voiceInfo,computeMs}=await voice.speak(answer);
+        const {buffer,duration,voice:voiceInfo,computeMs}=isGift?await rules.audioFor(q.gift):await voice.speak(answer);
         if(gen!==epoch)continue;
         const key=randomUUID();audio.set(key,buffer);while(audio.size>6)audio.delete(audio.keys().next().value);
         const turn={...meta,id:key,source:q.source,commentId:q.id,user:q.user,question:q.text,answer,audio:'/audio/'+key+'.wav',startAt:Date.now()+650,duration,voice:voiceInfo,computeMs};
@@ -131,7 +134,10 @@ const server=http.createServer(async(req,res)=>{
       });return;
     }
     if(req.method==='GET' && path==='/api/model-settings')return json(brain.settings());
-    if(req.method==='GET' && path==='/api/gift-rules')return json({rules:rules.list()});
+    if(path==='/api/gift-rules'){
+      if(req.method==='GET')return json({rules:rules.list()});
+      res.setHeader('Allow','GET');return json({error:'礼物台词已固定'},405);
+    }
     if(req.method==='GET' && path==='/api/state')return json(state());
     if(req.method==='GET' && path==='/api/desktop-status')return json(await desktopStatus());
     if(desktop && req.method==='GET' && path==='/api/desktop-room')return json(await roomPreference());
@@ -151,7 +157,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='POST'){
       if((req.headers.origin && req.headers.origin!=='http://'+req.headers.host)||req.headers['sec-fetch-site']==='cross-site'||!/^application\/json\b/.test(req.headers['content-type']||''))return json({error:'只接受本机控制台'},403);
       // Keep malformed input (including any partial key) out of parser error messages.
-      const data=await body(req,path==='/api/gift-rules'?32768:8192).catch(()=>{throw Error('输入格式不正确或内容过长');});
+      const data=await body(req,8192).catch(()=>{throw Error('输入格式不正确或内容过长');});
       if(path==='/api/model-settings'){
         const previous=brain.state.error,settings=brain.save(data);
         if(previous && problem===previous)problem='';
@@ -161,9 +167,9 @@ const server=http.createServer(async(req,res)=>{
       if(path==='/api/model-settings/models')return json(await brain.list(data));
       if(path==='/api/model-settings/test'){try{return json(await brain.test(data));}finally{broadcast();}}
       if(desktop && path==='/api/desktop-room')return json(await saveRoomPreference(data.url));
-      if(path==='/api/gift-rules'){
-        const saved=rules.replace(data.rules);
-        broadcast();return json({rules:saved});
+      if(desktop && path==='/api/desktop-resources/retry-load'){
+        if(!setup.retryLoad())return json({error:'当前没有需要重新加载的模型。'},409);
+        return json({loading:true},202);
       }
       if(path==='/api/trial-gift'){
         if(room.state.phase!=='local')return json({error:'接入直播间后停用模拟礼物'},409);
@@ -183,8 +189,11 @@ server.listen(listenPort,'127.0.0.1',()=>{
   port=server.address().port;origin='http://127.0.0.1:'+port;
   if(desktop)console.log('FISH_READY '+origin);
   console.log('海底电台 '+origin+'   控制台 '+origin+'/studio');
-  voice.warm().catch(e=>console.error('温柔声线：'+e.message)).finally(broadcast);
-  brain.ready().catch(()=>{/* brain.state carries the diagnostic */}).finally(broadcast);
+  if(setup)void setup.startup();
+  else {
+    voice.warm().catch(e=>console.error('语音：'+e.message)).finally(broadcast);
+    brain.ready().catch(()=>{}).finally(broadcast);
+  }
 });
 // Only a stage subscription starts the shared clock; REST reads or a control-only client do not.
 const heartbeat=setInterval(()=>{const expired=queue.expire();if(stages.size||expired)broadcast();},1000);heartbeat.unref();
@@ -194,4 +203,8 @@ async function shutdown(){
   stages.clear();shiftState();shift.save();voice.close();await room.disconnect().catch(()=>{});process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
-if(desktop){process.stdin.once('end',shutdown);process.stdin.resume();}
+if(desktop){
+  const commands=createInterface({input:process.stdin,crlfDelay:Infinity});
+  commands.on('line',line=>setup.signal(line));
+  commands.once('close',shutdown); // loss of the parent still ends the service
+}

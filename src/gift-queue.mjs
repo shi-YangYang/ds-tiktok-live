@@ -1,5 +1,4 @@
-// Gift events are distinct from chat messages. Match and snapshot a rule at
-// receipt so edits to the studio never change a thank-you already in line.
+// Gift events are distinct from chat messages; only mapped gifts get a turn.
 export function makeGiftQueue(){
   const pending=[],seen=new Set();
   return {

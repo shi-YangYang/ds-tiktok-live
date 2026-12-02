@@ -130,6 +130,10 @@ impl Backend {
     }
     pub fn stop(&self) {
         self.port.lock().unwrap().take();
+        #[cfg(windows)]
+        if let Some(mut installer) = self.installing.lock().unwrap().take() {
+            Self::cancel_installer(&mut installer);
+        }
         if let Some(mut child) = self.child.lock().unwrap().take() {
             drop(child.stdin.take());
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -147,30 +151,106 @@ impl Backend {
         }
     }
     #[cfg(windows)]
-    pub fn install(&self, paths: &Paths) -> Result<(), String> {
-        let mut task = self.installing.lock().unwrap();
-        if let Some(running) = task.as_mut() {
-            if running.try_wait().map_err(|e| e.to_string())?.is_none() {
-                return Err("资源准备窗口已经打开，请在那个窗口中查看进度。".into());
+    fn setup_signal(&self, record: &[u8]) -> Result<(), String> {
+        self.child
+            .lock()
+            .unwrap()
+            .as_mut()
+            .and_then(|child| child.stdin.as_mut())
+            .ok_or("本机服务已关闭")?
+            .write_all(record)
+            .map_err(|e| format!("通知本机服务失败：{e}"))
+    }
+
+    #[cfg(windows)]
+    fn cancel_installer(child: &mut Child) {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return;
+        }
+        // Cancel only this owned cmd.exe and its descendants (curl, Python, etc.).
+        // Keep the process handle alive until taskkill finishes; never select by image name.
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            if let Ok(mut killer) = Command::new(PathBuf::from(root).join("System32/taskkill.exe"))
+                .args(["/T", "/F", "/PID", &child.id().to_string()])
+                .creation_flags(0x08000000)
+                .spawn()
+            {
+                let deadline = Instant::now() + Duration::from_secs(2);
+                while matches!(killer.try_wait(), Ok(None)) {
+                    if Instant::now() >= deadline {
+                        let _ = killer.kill();
+                        let _ = killer.wait();
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(25));
+                }
             }
         }
-        if !paths.service.join("install-models.cmd").is_file() {
-            return Err("安装包缺少资源准备工具，请重新安装软件。".into());
+        let _ = child.kill();
+    }
+
+    #[cfg(windows)]
+    pub fn install(&self, paths: &Paths) -> Result<(), String> {
+        {
+            let mut task = self.installing.lock().unwrap();
+            if task.is_some() || self.port.lock().unwrap().is_none() {
+                return Ok(());
+            }
+            self.setup_signal(b"FISH_SETUP START\n")?;
+            let spawn = || -> Result<Child, String> {
+                if !paths.service.join("install-models.cmd").is_file() {
+                    return Err("缺少模型下载工具，请修复安装。".into());
+                }
+                let cmd =
+                    PathBuf::from(std::env::var_os("SystemRoot").ok_or("找不到 Windows 系统目录")?)
+                        .join("System32/cmd.exe");
+                // Only this packaged command runs; neither filesystem path becomes shell text.
+                Command::new(cmd)
+                    .args(["/d", "/c", "install-models.cmd"])
+                    .current_dir(&paths.service)
+                    .env("FISH_RUNTIME", &paths.runtime)
+                    .creation_flags(0x00000010)
+                    .spawn()
+                    .map_err(|e| format!("无法打开模型下载窗口：{e}"))
+            };
+            match spawn() {
+                Ok(child) => *task = Some(child),
+                Err(e) => {
+                    self.setup_signal(b"FISH_SETUP FAILED\n")?;
+                    return Err(e);
+                }
+            }
         }
-        // The install path and data path are not interpreted as shell text.
-        // Only this fixed packaged command can run from the settings window.
-        let cmd = PathBuf::from(std::env::var_os("SystemRoot").ok_or("找不到 Windows 系统目录")?)
-            .join("System32/cmd.exe");
-        *task = Some(
-            Command::new(cmd)
-                .args(["/d", "/c", "install-models.cmd"])
-                .current_dir(&paths.service)
-                .env("FISH_RUNTIME", &paths.runtime)
-                .creation_flags(0x00000010)
-                .spawn()
-                .map_err(|e| format!("打开资源准备工具失败：{e}"))?,
-        );
-        Ok(())
+        // This is the setup navigation's background thread. Never hold the install
+        // or service mutex while waiting for a download; the owner can still close.
+        loop {
+            thread::sleep(Duration::from_millis(200));
+            let mut task = self.installing.lock().unwrap();
+            let Some(child) = task.as_mut() else {
+                return Ok(());
+            };
+            let status = match child.try_wait() {
+                Ok(None) => continue,
+                Ok(Some(status)) => Ok(status),
+                Err(e) => {
+                    Self::cancel_installer(child);
+                    Err(format!("未能读取模型下载结果：{e}"))
+                }
+            };
+            task.take();
+            // Serialize the terminal record with the next start. Exit 0 is emitted
+            // only after both resource installers have finished successfully.
+            if status.as_ref().is_ok_and(|s| s.success()) {
+                return self.setup_signal(b"FISH_SETUP OK\n");
+            }
+            self.setup_signal(b"FISH_SETUP FAILED\n")?;
+            return match status?.code() {
+                Some(21) => Err("请安装 Microsoft Visual C++ v14 x64 运行库，再点「下载模型」。\nhttps://aka.ms/vc14/vc_redist.x64.exe".into()),
+                Some(22) => Err("软件内置的 Python 环境不完整，请重新运行大肥鱼安装包修复。".into()),
+                Some(1) => Err(format!("模型安装未完成。详情见：\n{}", paths.runtime.join("model-install.log").display())),
+                _ => Ok(()), // Closing the download console cancels it; settings offers retry.
+            };
+        }
     }
     #[cfg(not(windows))]
     pub fn install(&self, _paths: &Paths) -> Result<(), String> {

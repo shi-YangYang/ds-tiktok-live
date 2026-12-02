@@ -3,22 +3,22 @@ const roomForm = byId('room'), trialForm = byId('trial');
 const url = byId('url'), nickname = byId('name'), message = byId('msg');
 const connect = byId('connect'), disconnect = byId('off'), send = byId('send');
 const trialGift = byId('trial-gift'), giftChoice = byId('gift-choice'), giftState = byId('gift-state');
-const ruleForm = byId('gift-rules'), ruleList = byId('rule-list'), rulesStatus = byId('rules-status');
-const addRule = byId('add-rule'), saveRules = byId('save-rules'), retryRules = byId('retry-rules');
 const phase = byId('phase'), status = byId('state'), feedback = byId('feedback');
 const desktopSettings = location.pathname === '/settings';
 const nativeSettings = desktopSettings && window.__FISH_NATIVE_SETTINGS__ === true;
-let resourcesBusy = false;
+let resourceRequest = 0;
+let snapshot = null, online = false, busy = '', notice = null;
+const installButton = byId('prepare-assets');
 let desktopResources = null;
 async function readResources() {
-  if (resourcesBusy) return;
-  resourcesBusy = true;
-  const hint = byId('resource-status'), setup = byId('setup-action');
+  const current = ++resourceRequest;
+  const hint = byId('resource-status');
   byId('resources-refresh').disabled = true;
   try {
     const r = await fetch('/api/desktop-status', {cache: 'no-store'});
     if (!r.ok) throw Error();
     const data = await r.json();
+    if (current !== resourceRequest) return; // A more recent lifecycle event requested a new inventory.
     const names = ['actor', 'model', 'voiceInstalled', 'browser'];
     if (!names.every(key => typeof data[key] === 'boolean')) throw Error();
     desktopResources = data;
@@ -26,7 +26,8 @@ async function readResources() {
     for (const key of names) {
       const badge = document.querySelector('[data-res="' + key + '"]');
       const external = key === 'model' && data.modelMode === 'api';
-      badge.textContent = external ? '使用模型 API' : data[key] ? '已找到' : '未找到';
+      const fileLabel = key === 'browser' ? ['已找到', '未找到'] : ['已安装', '未安装'];
+      badge.textContent = external && !data[key] ? '无需安装' : fileLabel[data[key] ? 0 : 1];
       badge.dataset.tone = data[key] || external ? 'ready' : 'wait';
     }
     byId('data-dir').textContent = data.runtime || '—';
@@ -35,14 +36,19 @@ async function readResources() {
     if (!data.actor) tips.push('缺少角色素材，请修复安装。');
     if (!data.browser) tips.push('请安装 Edge 或 Chrome 后连接直播间。');
     byId('setup-hint').textContent = tips.join(' ');
-    setup.hidden = !data.desktop || ((data.model || data.modelMode === 'api') && data.voiceInstalled);
   } catch {
-    hint.textContent = '检查失败，请重试。';
+    if (current !== resourceRequest) return;
+    hint.textContent = '读取安装状态失败，请重新检查。';
     byId('capture-sizes').hidden = true;
     for (const badge of document.querySelectorAll('[data-res]')) { badge.textContent = '未知'; delete badge.dataset.tone; }
     desktopResources = null;
-    byId('setup-hint').textContent = ''; byId('data-dir').textContent = '—'; setup.hidden = true;
-  } finally { resourcesBusy = false; byId('resources-refresh').disabled = false; drawControls(); drawFeedback(); }
+    byId('setup-hint').textContent = ''; byId('data-dir').textContent = '—';
+  } finally {
+    if (current === resourceRequest) {
+      byId('resources-refresh').disabled = false;
+      drawControls(); drawFeedback();
+    }
+  }
 }
 if (desktopSettings) {
   document.body.classList.add('desktop-settings');
@@ -112,6 +118,12 @@ if (desktopSettings) {
   });
   select(tabs[0]);
   byId('resources-refresh').addEventListener('click', readResources);
+  installButton.addEventListener('click', () => {
+    if (!nativeSettings || installButton.disabled) return;
+    if (snapshot?.setup?.retry === 'load') {
+      void action('load', '/api/desktop-resources/retry-load', {}, () => {});
+    } else location.assign('/desktop-ui/setup-resources');
+  });
   void readResources();
 } else {
   const preview = document.querySelector('.screen-frame iframe');
@@ -119,103 +131,49 @@ if (desktopSettings) {
 }
 const phaseInfo = {
   local: ['未连接', 'idle'], opening: ['连接中', 'wait'],
-  waiting: ['等待弹幕区', 'wait'], watching: ['已接入', 'ready'],
+  waiting: ['等待弹幕区', 'wait'], watching: ['正在读取弹幕', 'ready'],
   closed: ['窗口已关闭', 'error'], error: ['接入失败', 'error']
 };
-const voiceInfo = { ready: '就绪', loading: '加载中', error: '未就绪', idle: '等待中' };
-let snapshot = null, online = false, busy = '', notice = null;
-let savedRules = null, dirtyRules = false, loadingRules = false;
-
-function ruleMessage(text, error = false) {
-  rulesStatus.textContent = text;
-  rulesStatus.dataset.tone = error ? 'error' : '';
-}
-function appendRule({gift = '', action = 'heart', line = ''} = {}) {
-  const row = byId('rule-template').content.firstElementChild.cloneNode(true);
-  for (const [key, value] of Object.entries({gift, action, line})) row.querySelector('[name=' + key + ']').value = value;
-  row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', gift ? gift + '的回应' : '新礼物的回应');
-  ruleList.append(row);
-  return row;
-}
-function showRules(rules) {
-  savedRules = rules;
-  dirtyRules = false;
-  ruleList.replaceChildren();
-  for (const rule of rules) appendRule(rule);
-  const selected = giftChoice.value;
-  giftChoice.replaceChildren(...rules.map(({gift}) => new Option(gift, gift)));
-  if (!rules.length) giftChoice.add(new Option('尚未配置礼物', ''));
-  else if (rules.some(({gift}) => gift === selected)) giftChoice.value = selected;
-}
-async function loadRules() {
-  if (loadingRules || dirtyRules) return;
-  loadingRules = true;
-  retryRules.hidden = true;
-  ruleMessage('正在读取规则…');
-  drawControls();
-  try {
-    const response = await fetch('/api/gift-rules', {cache: 'no-store'});
-    if (!response.ok) throw Error();
-    const {rules} = await response.json();
-    showRules(rules);
-    ruleMessage(rules.length ? '' : '还没有规则，可以添加第一份礼物。');
-  } catch {
-    savedRules = null;
-    giftChoice.replaceChildren(new Option('未读取到礼物规则', ''));
-    ruleMessage('礼物规则读取失败，请重试。', true);
-    retryRules.hidden = false;
-  } finally {
-    loadingRules = false;
-    drawControls();
+function brainStatus(brain) {
+  if (brain?.mode === 'api') {
+    if (brain.error) return ['请求失败', 'error'];
+    return brain.label === 'API 已连接' ? ['已验证', 'ready'] : ['接口已配置', 'wait'];
   }
+  if (brain?.phase === 'ready' || brain?.label === 'Qwen2.5 · 本机') return ['可用', 'ready'];
+  if (snapshot?.setup?.phase === 'loading' || brain?.label === '正在加载' || brain?.phase === 'loading') return ['加载中', 'wait'];
+  if (desktopResources?.model === false) return ['待安装', 'wait'];
+  return brain?.error ? ['加载失败', 'error'] : ['等待加载', 'wait'];
 }
-function markRulesDirty() {
-  dirtyRules = true;
-  ruleMessage('有未保存的修改。');
-  drawControls();
+function voiceStatus(voice) {
+  if (voice?.phase === 'ready') return ['可用', 'ready'];
+  if (snapshot?.setup?.phase === 'loading' || voice?.phase === 'loading') return ['加载中', 'wait'];
+  if (desktopResources?.voiceInstalled === false) return ['待安装', 'wait'];
+  return voice?.phase === 'error' ? ['加载失败', 'error'] : ['等待加载', 'wait'];
 }
-ruleForm.addEventListener('input', markRulesDirty);
-addRule.addEventListener('click', () => {
-  const row = appendRule();
-  markRulesDirty();
-  row.querySelector('input').focus();
-});
-ruleList.addEventListener('click', event => {
-  const remove = event.target.closest('.remove-rule');
-  if (!remove) return;
-  const row = remove.closest('.gift-rule'), next = row.nextElementSibling || row.previousElementSibling;
-  row.remove();
-  markRulesDirty();
-  (next?.querySelector('[name=gift]') || addRule).focus();
-});
-retryRules.addEventListener('click', loadRules);
-ruleForm.addEventListener('submit', event => {
-  event.preventDefault();
-  if (saveRules.disabled) return;
-  const rules = Array.from(ruleList.children, row => ({
-    gift: row.querySelector('[name=gift]').value.trim(),
-    action: row.querySelector('[name=action]').value,
-    line: row.querySelector('[name=line]').value.trim()
-  }));
-  ruleMessage('正在保存…');
-  void action('rules', '/api/gift-rules', {rules}, result => {
-    showRules(result.rules);
-    ruleMessage(result.rules.length ? '礼物回应已保存。' : '规则已清空，礼物不再触发回应。');
-  }, error => ruleMessage(error, true));
-});
+let giftNamesKey;
+function syncTrialGifts(guide) {
+  const names = (guide || []).map(({gift}) => gift);
+  const key = JSON.stringify(names);
+  if (key === giftNamesKey) return;
+  giftNamesKey = key;
+  const selected = giftChoice.value;
+  giftChoice.replaceChildren(...names.map(gift => new Option(gift, gift)));
+  if (!names.length) giftChoice.add(new Option('暂无可模拟的礼物', ''));
+  else if (names.includes(selected)) giftChoice.value = selected;
+}
 
 function noticeOf(text = '', tone = 'ready') {
   notice = text ? { text, tone } : null;
   drawFeedback();
 }
 function drawFeedback() {
-  const issues = [snapshot?.problem, snapshot?.voice?.problem, snapshot?.brain?.error];
-  // Missing files already have a status and an install action. Keep actual
-  // load, synthesis, connection and submission failures visible.
-  const issue = issues.find(text => text &&
-    !(desktopResources?.model === false && text.startsWith('缺少本地对话模型')) &&
-    !(desktopResources?.voiceInstalled === false && (text.startsWith('请在「直播设置」点「准备直播资源」') || text.startsWith('尚未安装温柔 C3'))));
+  // The desktop already has one install/load action. Don't display the worker's
+  // technical startup diagnostic for the same missing files a second time.
+  const setup = snapshot?.setup;
+  const reported = setup?.phase === 'installing' || setup?.phase === 'loading' || setup?.phase === 'failed';
+  const voiceIssue = desktopResources?.voiceInstalled === false || reported ? '' : snapshot?.voice?.problem;
+  const brainIssue = snapshot?.brain?.mode !== 'api' && (desktopResources?.model === false || reported) ? '' : snapshot?.brain?.error;
+  const issue = [snapshot?.problem, voiceIssue, brainIssue].find(Boolean);
   const item = notice?.tone === 'error' ? notice : issue ? { text: issue, tone: 'error' } : notice;
   const value = item?.text || '';
   if (feedback.textContent !== value) feedback.textContent = value;
@@ -230,19 +188,43 @@ function drawControls() {
   disconnect.hidden = !online || local;
   disconnect.disabled = !!busy;
   const trialBlocked = !online || !!busy || !local;
+  const setup = snapshot?.setup || {phase:'idle'};
+  const remote = snapshot?.brain?.mode === 'api';
   const noVoice = desktopResources?.voiceInstalled === false;
-  const noModel = desktopResources?.model === false && (snapshot?.brain?.mode ?? desktopResources.modelMode) !== 'api';
-  send.disabled = trialBlocked || noModel || noVoice;
-  giftChoice.disabled = trialGift.disabled = trialBlocked || noVoice || loadingRules || !savedRules?.length;
-  byId('rule-fields').disabled = !online || loadingRules || !savedRules || busy === 'rules';
-  saveRules.disabled = !dirtyRules || !!busy;
-  addRule.disabled = ruleList.childElementCount >= 32;
-  retryRules.disabled = !online;
+  const noModel = desktopResources?.model === false && !remote;
+  const busySetup = setup.phase === 'installing' || setup.phase === 'loading';
+  const brain = brainStatus(snapshot?.brain);
+  const voice = voiceStatus(snapshot?.voice);
+  const canReply = (remote || brain[1] === 'ready') && voice[1] === 'ready';
+  send.disabled = trialBlocked || !canReply;
+  giftChoice.disabled = trialGift.disabled = trialBlocked || !giftChoice.value;
   nickname.disabled = message.disabled = !online || !local;
-  byId('trial-note').textContent = online && !local
-    ? '断开直播间后可调试互动。'
-    : noVoice ? '先准备温柔声库，再调试播音。'
-    : noModel ? '先安装本机模型或配置模型 API；礼物仍可调试。' : '调试弹幕不会发到抖音。';
+  byId('trial-note').textContent = online && !local ? '断开直播间后可试播。'
+    : online && !canReply ? busySetup ? '模型准备中，可先模拟送礼。'
+    : noVoice || noModel ? (nativeSettings ? '下载模型后可试发弹幕。' : '缺少模型，暂不能试发弹幕。')
+    : '弹幕回复尚未可用，可先模拟送礼。' : '试播内容不发送到抖音。';
+  if (desktopSettings) {
+    const failed = setup.phase === 'failed';
+    const needsInstall = !canReply && (noVoice || noModel);
+    const offer = nativeSettings && !busySetup && (failed || needsInstall);
+    installButton.hidden = !offer;
+    installButton.disabled = !online || !!busy;
+    installButton.textContent = !failed ? '下载模型' : setup.retry === 'load' ? '重新加载' : '重试安装';
+    const setupText = setup.phase === 'installing' ? '正在下载并安装模型…'
+      : setup.phase === 'loading' ? '正在加载模型…'
+      : failed ? (setup.error || (setup.retry === 'load' ? '模型加载失败。' : '模型安装未完成。')) : '';
+    const progress = byId('setup-progress');
+    if (progress.textContent !== setupText) progress.textContent = setupText;
+    progress.dataset.tone = failed ? 'error' : '';
+    byId('download-size').hidden = !offer || failed;
+    byId('setup-action').hidden = !offer && !setupText;
+  }
+  if (online) {
+    byId('brain').textContent = '生成回答：' + brain[0];
+    byId('brain-led').dataset.tone = brain[1];
+    byId('voice').textContent = '合成语音：' + voice[0];
+    byId('voice-led').dataset.tone = voice[1];
+  }
   const gift = snapshot?.gift, active = gift?.active;
   const giftLabel = !online ? '' : [
     active ? (active.phase === 'playing' ? '正在回应：' : '准备回应：') + active.gift : '',
@@ -251,7 +233,7 @@ function drawControls() {
   if (giftState.textContent !== giftLabel) giftState.textContent = giftLabel;
 }
 function roomDetail(room) {
-  if (room.phase === 'local') return desktopSettings ? '' : '尚未接入抖音。';
+  if (room.phase === 'local') return '';
   if (room.phase === 'waiting') return '请保持弹幕窗口打开，等待直播间的弹幕区出现。';
   if (room.phase === 'watching') {
     const roomId = room.url?.split('/').filter(Boolean).at(-1);
@@ -260,41 +242,36 @@ function roomDetail(room) {
   return room.detail;
 }
 function render(s) {
-  const [label, tone] = phaseInfo[s.room.phase] || ['连接中', 'wait'];
+  const [label, tone] = phaseInfo[s.room.phase] || ['状态未知', 'wait'];
   phase.textContent = label;
   phase.dataset.tone = tone;
   status.textContent = roomDetail(s.room);
-  const brain = s.brain?.error ? ['未就绪', 'error']
-    : s.brain?.mode === 'api' ? [s.brain.label === 'API 已连接' ? '已连接' : '已配置', s.brain.label === 'API 已连接' ? 'ready' : 'wait']
-    : ['未加载', '正在加载'].includes(s.brain?.label) ? ['加载中', 'wait'] : ['就绪', 'ready'];
-  const vPhase = s.voice?.phase;
-  byId('brain').textContent = '自动回复' + brain[0];
-  byId('brain-led').dataset.tone = brain[1];
-  byId('voice').textContent = '温柔声线' + (voiceInfo[vPhase] || '等待中');
-  byId('voice-led').dataset.tone = vPhase === 'ready' ? 'ready' : vPhase === 'error' ? 'error' : 'wait';
   byId('activity').textContent = s.gift?.active ? (s.gift.active.phase === 'playing' ? '正在回应礼物' : '准备回应礼物') : s.working ? '正在读弹幕' : s.turn ? '正在播出回复' : s.shift?.mode === 'break' ? '偷偷摸鱼中' : s.shift ? '专心敲代码' : '等待舞台';
   byId('counts').textContent = '已播 ' + s.counts.answered + ' 条 · 待播 ' + s.pending + ' 条';
+  syncTrialGifts(s.gift?.guide);
   drawControls();
   drawFeedback();
 }
 
 const events = new EventSource('/events');
 events.onmessage = event => {
-  const reconnected = !online;
+  const previousSetup = snapshot?.setup?.phase;
   snapshot = JSON.parse(event.data);
+  if (desktopSettings && previousSetup !== snapshot.setup?.phase && ['loading','failed','ready'].includes(snapshot.setup?.phase)) {
+    void readResources(); // Resource installation can finish while this window stays open.
+  }
   online = true;
   render(snapshot);
-  if (reconnected && busy !== 'rules') void loadRules();
 };
 events.onerror = () => {
   online = false;
-  phase.textContent = '重连中';
+  phase.textContent = '状态未知';
   phase.dataset.tone = 'error';
   status.textContent = '与本机服务断开，正在重新连接…';
-  byId('activity').textContent = '播出状态未知';
+  byId('activity').textContent = '舞台状态未知';
   byId('counts').textContent = '已播 — 条 · 待播 — 条';
-  byId('brain').textContent = '回复状态未知';
-  byId('voice').textContent = '播音状态未知';
+  byId('brain').textContent = '生成回答：状态未知';
+  byId('voice').textContent = '合成语音：状态未知';
   byId('brain-led').dataset.tone = byId('voice-led').dataset.tone = 'wait';
   drawControls();
 };
@@ -330,15 +307,15 @@ trialForm.addEventListener('submit', event => {
   const submitted = message.value;
   void action('trial', '/api/trial', {user: nickname.value.trim(), text: submitted.trim()}, () => {
     if (message.value === submitted) message.value = '';
-    noticeOf('调试弹幕已送达。');
+    noticeOf('试播弹幕已加入队列。');
   });
 });
 trialGift.addEventListener('click', () => {
   if (trialGift.disabled) return;
   const gift = giftChoice.value;
   void action('gift', '/api/trial-gift', {
-    id: crypto.randomUUID(), user: '调试观众', gift, count: 1
-  }, result => noticeOf(result.accepted ? '已模拟收到「' + gift + '」，大肥鱼会按规则回应。' : '这份礼物没有加入回应队列。'));
+    id: crypto.randomUUID(), user: '试播观众', gift, count: 1
+  }, result => noticeOf(result.accepted ? '「' + gift + '」已加入答谢队列。' : '这份礼物没有加入回应队列。'));
 });
 
 function setupModelForm() {
@@ -356,7 +333,6 @@ function setupModelForm() {
   function sync() {
     const remote = mode() === 'api';
     byId('api-model-fields').hidden = !remote;
-    byId('local-model-note').hidden = remote;
     test.hidden = !remote;
     clear.hidden = !same() || !saved?.hasKey;
     clear.textContent = removeKey ? '保留已存密钥' : '清除已存密钥';
@@ -425,9 +401,9 @@ function setupModelForm() {
         message('已获取 ' + ids.length + ' 个模型。','ready');
       } else if (kind === 'test') {
         if (result.ok !== true) throw Error('模型未返回有效回复。');
-        message('连接成功 · ' + result.model + ' 已返回回复。', 'ready');
+        message('测试成功：' + result.model + ' 已回复。', 'ready');
       } else {
-        reflect(result); message('设置已保存，将用于后续弹幕回复。', 'ready');
+        reflect(result); message('已保存。', 'ready');
         if (desktopSettings) void readResources();
       }
     } catch (e) {
