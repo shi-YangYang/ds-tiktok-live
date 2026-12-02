@@ -25,6 +25,8 @@ Select **关闭大肥鱼** to close just the stage. Settings stays open so you c
 
 **Stuck on 准备中?** Click the status badge or open **资源中心**. It shows missing and wrong-sized files separately from missing runtime components. Download or repair the pack to reuse verified files; if the files are present but speech failed to start, try **重新加载** before **校验并修复**. If the cloud API is the missing piece, choose **配置模型**. No restart is needed.
 
+**Which device generates the voice?** See 资源中心 → 温柔声库 → 合成设备. On a compatible Mac, the speech-language and acoustic models run on the Apple GPU (MPS); the vocoder stays on the CPU at its native precision. On Windows the app prefers a supported NVIDIA CUDA GPU and can prepare its optional runtime in the background, including for existing CPU installations. No model weights are downloaded again. CPU synthesis stays available while downloading or when there is no compatible GPU. A device failure retries the same line on the CPU.
+
 ### Choose a reply model
 
 Production chat uses only your configured cloud API. Enter the base URL and key, fetch the model IDs or type one, then test the connection and save. Testing sends a short request but does not put the reply on stage. The current comment and a short window of public nicknames, comments, gifts and completed replies go to that service. Local history is session-only; the provider has its own retention policy. Voice synthesis stays on your machine. The stored key is not shown in Settings. Do not share the app’s `model-settings.json`.

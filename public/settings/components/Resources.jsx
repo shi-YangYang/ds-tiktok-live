@@ -25,6 +25,8 @@ function VoiceResource({live}){
     ...p.issues.map(x=>({path:'feiyu-gentle/'+x.file,text:labels[x.status]||'需检查'}))
   ]:[];
   const mode=inventory?.installMode;
+  const device={mps:'Apple GPU（MPS）＋ CPU',cuda:'NVIDIA GPU（CUDA）',cpu:'CPU'}[voice.voice?.device];
+  const accel={preparing:'正在后台下载 NVIDIA 加速组件',unavailable:'NVIDIA 加速组件未就绪，可校验并修复',fallback:'GPU 本场不可用，已转 CPU'}[voice.acceleration];
   const canInstall=mode==='source'||(mode==='desktop'&&nativeWindow);
   const needInstall=!!p && (installed===false||failed);
   const canLoad=installed && !installing && !loading && (failed||voice.phase!=='ready');
@@ -38,6 +40,7 @@ function VoiceResource({live}){
       <Status text={state} tone={state==='已就绪'?'success':failed||installed===false?'warning':'default'}/></div>
     {p&&<div className="file-count">模型文件 <strong>{p.present} / {p.total}</strong> 就位
       {p.parts.some(x=>!x.ok)&&<span> · {p.parts.filter(x=>!x.ok).length} 项运行组件未就绪</span>}</div>}
+    {online&&voice.phase==='ready'&&device&&<div className="file-count">合成设备 <strong>{device}</strong>{accel&&<span> · {accel}</span>}</div>}
     {installing&&p&&<div className="resource-progress">
       <Progress percent={p.bytes?Math.min(100,Math.floor(100*p.received/p.bytes)):0} showInfo={false} size="small" aria-label="模型文件下载进度"/>
       <span>模型文件 {formatBytes(p.received)} / {formatBytes(p.bytes)} · 运行组件另行安装</span>

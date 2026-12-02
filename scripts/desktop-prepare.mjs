@@ -52,7 +52,7 @@ for(const name of pages){
 await rm(join(service,'src'),{recursive:true,force:true});await cp(join(root,'src'),join(service,'src'),{recursive:true});
 await rm(join(service,'scripts'),{recursive:true,force:true});
 await mkdir(join(service,'scripts'),{recursive:true});
-for(const n of ['setup_gentle.py','gentle-requirements.txt','gentle-sources.json','gentle_assets.py','gentle_audio.py','gentle_worker.py','skin-sources.json']){
+for(const n of ['setup_gentle.py','gentle-requirements.txt','gentle-sources.json','gentle_assets.py','gentle_audio.py','gentle_device.py','gentle_cuda.py','gentle_worker.py','skin-sources.json']){
   await copyFile(join(root,'scripts',n),join(service,'scripts',n));
 }
 const release='53e9ab8e2c779f4c0feb902cfa940c098c83d228', assets={

@@ -24,7 +24,7 @@ export function makeDesktopSetup({inventory, voice, changed}) {
       return;
     }
     if (startup) set('loading');
-    try{await voice.warm();if(rev===revision)set('ready');}
+    try{await voice.warm({retryAcceleration:!startup});if(rev===revision)set('ready');}
     catch{if(rev===revision)set('failed','温柔声库加载失败。','load');}
   }
   return {
