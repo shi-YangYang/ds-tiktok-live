@@ -28,6 +28,45 @@ pub struct Paths {
     runtime: PathBuf,
     actor: PathBuf,
 }
+
+// Tauri canonicalizes the executable directory on Windows. Keep the same
+// directory, but pass a Win32 spelling to child processes: Node 22's entry
+// resolver can fail with "EISDIR, lstat 'D:'" for a verbatim drive path.
+#[cfg(all(windows, any(not(debug_assertions), test)))]
+fn child_dir(path: PathBuf) -> PathBuf {
+    use std::{
+        ffi::OsString,
+        path::{Component, Prefix},
+    };
+    let mut parts = path.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return path;
+    };
+    let mut plain = match prefix.kind() {
+        Prefix::VerbatimDisk(letter) => PathBuf::from(format!("{}:\\", char::from(letter))),
+        Prefix::VerbatimUNC(host, share) => {
+            let mut unc = OsString::from(r"\\");
+            unc.push(host);
+            unc.push(r"\");
+            unc.push(share);
+            PathBuf::from(unc)
+        }
+        _ => return path, // Ordinary paths and other device namespaces are not rewritten.
+    };
+    for part in parts {
+        match part {
+            Component::Normal(name) => plain.push(name),
+            Component::RootDir => {}
+            _ => return path,
+        }
+    }
+    plain
+}
+#[cfg(all(not(windows), not(debug_assertions)))]
+fn child_dir(path: PathBuf) -> PathBuf {
+    path
+}
+
 impl Paths {
     // A source build (including on Windows) never looks in packaged resources.
     #[cfg(debug_assertions)]
@@ -57,16 +96,10 @@ impl Paths {
 
     #[cfg(not(debug_assertions))]
     pub fn new(app: &AppHandle) -> Result<Self, String> {
-        let runtime = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|e| e.to_string())?
-            .join("runtime");
-        let service = app
-            .path()
-            .resource_dir()
-            .map_err(|e| e.to_string())?
-            .join("service");
+        let runtime =
+            child_dir(app.path().app_local_data_dir().map_err(|e| e.to_string())?).join("runtime");
+        let service =
+            child_dir(app.path().resource_dir().map_err(|e| e.to_string())?).join("service");
         let actor = service.join("actor");
         let node = if cfg!(windows) {
             service.join("node.exe")
@@ -286,6 +319,26 @@ impl Backend {
 }
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn node_entry_keeps_drive_or_share_root() {
+        use super::{child_dir, PathBuf};
+        for (dir, expected) in [
+            (r"\\?\D:\直播 工具\大肥鱼", r"D:\直播 工具\大肥鱼"),
+            (r"\\?\D:\", r"D:\"),
+            (r"C:\Program Files\大肥鱼", r"C:\Program Files\大肥鱼"),
+            (r"\\?\UNC\server\share\工 位", r"\\server\share\工 位"),
+            (r"\\.\pipe\whalewave", r"\\.\pipe\whalewave"),
+        ] {
+            let plain = child_dir(PathBuf::from(dir));
+            assert_eq!(plain, PathBuf::from(expected));
+            assert_eq!(
+                plain.join("service").join("server.mjs"),
+                PathBuf::from(expected).join("service").join("server.mjs")
+            );
+        }
+    }
+
     #[test]
     fn accepts_only_child_port_records() {
         use super::ready_port;
