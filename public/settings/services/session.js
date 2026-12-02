@@ -10,18 +10,18 @@ export function useLiveSettings() {
   const [snapshot, setSnapshot] = useState(null), [online, setOnline] = useState(false);
   const [source, setSource] = useState('direct'), [busy, setBusy] = useState('');
   const [visible, setVisible] = useState(null), [inventory, setInventory] = useState(null);
-  const [inventoryBusy, setInventoryBusy] = useState(false);
+  const [inventoryBusy, setInventoryBusy] = useState(false), [inventoryError,setInventoryError]=useState(false);
   const working = useRef(''), revision = useRef(0), alive = useRef(true), setupPhase = useRef(null), voiceRequested = useRef(false);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (silent=false) => {
     const id = ++revision.current;
-    setInventoryBusy(true);
+    if(!silent)setInventoryBusy(true);
     try {
       const data = await api.resources();
       if (typeof data.voiceInstalled !== 'boolean' || typeof data.actor !== 'boolean') throw Error();
-      if (id === revision.current && alive.current) setInventory(data);
+      if (id === revision.current && alive.current) { setInventory(data);setInventoryError(false); }
     } catch {
       if (id === revision.current && alive.current) {
-        setInventory(null);
+        setInventory(null);setInventoryError(true);
         message.error({key:'inventory',content:'未能读取资源，请重新检查。'});
       }
     } finally {
@@ -49,9 +49,7 @@ export function useLiveSettings() {
         if (before && ['failed','ready'].includes(phase)) void refresh();
         if (phase === 'installing') {
           voiceRequested.current = true;
-          message.loading({key:'voice-setup',content:'正在下载温柔声库…',duration:0});
         }
-        if (phase === 'loading' && voiceRequested.current) message.loading({key:'voice-setup',content:'正在加载温柔声库…',duration:0});
         if (phase === 'ready' && voiceRequested.current) message.success({key:'voice-setup',content:'温柔声库已就绪。'});
         if (phase === 'failed') message.error({key:'voice-setup',content:next.setup.error || '温柔声库未就绪，请重试。'});
         if (phase === 'ready' || phase === 'failed') voiceRequested.current = false;
@@ -81,8 +79,9 @@ export function useLiveSettings() {
     finally { working.current = ''; if (alive.current) setBusy(''); }
   }
   const voice = snapshot?.voice, brain = snapshot?.brain;
-  const ready = !!(online && voice?.phase === 'ready' && brain?.phase === 'ready');
+  const ready = !!(online && inventory?.actor && inventory?.voiceInstalled && (source!=='web'||inventory.browser)
+    && !['installing','loading','failed'].includes(snapshot?.setup?.phase) && voice?.phase === 'ready' && brain?.phase === 'ready');
   const canTrial = !!(online && snapshot?.room.phase === 'local' && voice?.phase === 'ready' &&
     (brain?.configured || brain?.provider === 'development-preview'));
-  return { snapshot, online, source, setSource, busy, run, visible, inventory, inventoryBusy, refresh, ready, canTrial };
+  return { snapshot, online, source, setSource, busy, run, visible, inventory, inventoryBusy, inventoryError, refresh, ready, canTrial };
 }

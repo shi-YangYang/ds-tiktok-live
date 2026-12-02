@@ -261,7 +261,12 @@ impl Backend {
             if status.as_ref().is_ok_and(|s| s.success()) {
                 return self.setup_signal(b"FISH_SETUP OK\n");
             }
-            self.setup_signal(b"FISH_SETUP FAILED\n")?;
+            // Keep actionable causes in the resource center, not only a transient notice.
+            self.setup_signal(match status.as_ref().ok().and_then(|s| s.code()) {
+                Some(21) => b"FISH_SETUP FAILED VC\n",
+                Some(22) => b"FISH_SETUP FAILED PYTHON\n",
+                _ => b"FISH_SETUP FAILED\n",
+            })?;
             return match status?.code() {
                 Some(21) => Err("请安装 Microsoft Visual C++ v14 x64 运行库，再下载温柔声库。\nhttps://aka.ms/vc14/vc_redist.x64.exe".into()),
                 Some(22) => Err("软件内置的 Python 环境不完整，请重新运行大肥鱼安装包修复。".into()),

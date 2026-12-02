@@ -44,16 +44,18 @@ function Studio(){
     {key:'room',label:'直播间',icon:<RadioTower/>,children:<Room live={live}/>},
     {key:'trial',label:'本机试播',icon:<FlaskConical/>,children:<Trial live={live} go={setTab}/>},
     {key:'model',label:'回复模型',icon:<Cloud/>,children:<ReplyModel live={live}/>},
-    {key:'resources',label:inlineMonitor?'舞台监看':'舞台与资源',icon:<Layers/>,forceRender:inlineMonitor,
-      children:<Resources live={live} monitor={inlineMonitor?<Monitor live={live}/>:null}/>}
+    {key:'resources',label:'资源中心',icon:<Layers/>,forceRender:inlineMonitor,
+      children:<Resources live={live} go={setTab} active={tab==='resources'} monitor={inlineMonitor?<Monitor live={live}/>:null}/>}
   ];
   useEffect(()=>{document.title='大肥鱼 · '+title;},[title]);
   return <div className={'shell '+(settingsView?'settings-view':'studio-view')}>
     <header className="mast">
       <div className="identity"><img src="/assets/feiyu-mark.png" alt="大肥鱼娘" width="48" height="48" draggable="false"/>
         <div className="brand"><span>大肥鱼</span><h1>{title}</h1></div></div>
-      <AnimatedBadge size="sm" id="readiness" role="status" aria-live="polite"
+      <button className="readiness-link" type="button" aria-label={(live.ready?'已准备':'准备中')+'，查看资源中心'} title="查看资源中心" onClick={()=>setTab('resources')}>
+        <AnimatedBadge size="sm" id="readiness" role="status" aria-live="polite"
         aria-label={'直播准备状态：'+(live.ready?'已准备':'准备中')} status={live.ready?'success':'loading'}>{live.ready?'已准备':'准备中'}</AnimatedBadge>
+      </button>
       <div className="stage-slot"><StageButton visible={live.visible}/></div>
     </header>
     <main className={'workspace'+(!settingsView&&!compactStudio?' with-monitor':'')}>

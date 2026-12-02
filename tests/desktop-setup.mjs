@@ -21,4 +21,6 @@ assert.equal(ctl.state.phase,'ready');
 ctl.signal('FISH_SETUP START');ctl.signal('FISH_SETUP OK');await tick();
 ctl.signal('FISH_SETUP START');releaseVoice.ok();await tick();
 assert.equal(ctl.state.phase,'installing'); // an older load cannot mark a new installation ready
+ctl.signal('FISH_SETUP FAILED VC');assert.match(ctl.state.error,/Visual C\+\+/);
+assert(ctl.retryLoad(true));await tick();releaseVoice.ok();await tick();assert.equal(ctl.state.phase,'ready');
 console.log('PASS: voice-only install, load retry and stale completion ignored; no text model is installed or loaded.');

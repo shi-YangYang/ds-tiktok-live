@@ -30,6 +30,7 @@ import {
   Circle,
   Info,
   LoaderCircle,
+  Hourglass,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -202,14 +203,9 @@ export function AnimatedBadge({
               exit={reduce ? REST_EXIT : "exit"}
               className="be-icon-inner"
             >
-              {status === "loading" && !reduce && !icon ? (
-                <motion.span
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  className="be-spinner"
-                >
-                  <Icon className={ICON_CLASS[size]} />
-                </motion.span>
+              {status === "loading" && !icon ? (
+                reduce ? <Hourglass className={ICON_CLASS[size]} /> :
+                  <span className="be-spinner"><Icon className={ICON_CLASS[size]} /></span>
               ) : (
                 (icon ?? <Icon className={ICON_CLASS[size]} />)
               )}

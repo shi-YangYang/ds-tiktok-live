@@ -5,7 +5,7 @@ import { pruneLegacyChat } from './src/prune-legacy-chat.mjs';
 import { fileURLToPath } from 'node:url';
 import { join, basename, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
-import { readFile, mkdir, stat, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { makeConfiguredBrain } from './src/model-settings.mjs';
@@ -18,7 +18,9 @@ import { makeShift } from './src/shift.mjs';
 import { makeGiftQueue,giftDescription } from './src/gift-queue.mjs';
 import { makeGiftRules } from './src/gift-rules.mjs';
 import { makeCommentQueue } from './src/comment-queue.mjs';
-import { makeGentleVoice,voiceEnvReady } from './src/voice.mjs';
+import { resourceInventory } from './src/resources.mjs';
+import { makeSourceVoiceInstall } from './src/source-voice-install.mjs';
+import { makeGentleVoice } from './src/voice.mjs';
 const base=fileURLToPath(new URL('./',import.meta.url));
 const runtime=resolve(process.env.FISH_RUNTIME||join(base,'.runtime'));await mkdir(runtime,{recursive:true});
 const desktop=process.env.FISH_DESKTOP==='1',listenPort=Number(process.env.FISH_PORT||17871);
@@ -40,7 +42,9 @@ const sourceEntry=desktop && process.env.FISH_DESKTOP_SOURCE==='1' &&
 const replies=makeReplyRouter(brain,sourceEntry
   ? (await import('./scripts/dev-trial-reply.mjs')).developmentReply : undefined);
 const voice=makeGentleVoice(base,runtime,broadcast);
-const setup=desktop?makeDesktopSetup({inventory:desktopStatus,voice,changed:broadcast}):null;
+const setup=makeDesktopSetup({inventory:desktopStatus,voice,changed:broadcast});
+const installMode=bundledWindows?'desktop':sourceEntry||!desktop?'source':'manual';
+const downloader=installMode==='source'?makeSourceVoiceInstall(base,runtime,(line,detail)=>setup.signal(line,detail)):null;
 const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
 const listeners=new Set(), audio=new Map(), queue=makeCommentQueue(), gifts=makeGiftQueue();
 const rules=makeGiftRules();
@@ -54,7 +58,7 @@ function state(){
   const currentGift=slot?{id:slot.commentId??slot.id,user:slot.user,gift:slot.gift,count:slot.count,
     line:slot.line,action:slot.action,phase:working||Date.now()<active.startAt?'preparing':'playing'}:null;
   const guide=rules.list().map(({gift,action})=>({gift,action}));
-  return {...(setup?{setup:setup.state}:{}),shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:replies.state(room.state.phase),voice:voice.state,
+  return {setup:setup.state,shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:replies.state(room.state.phase),voice:voice.state,
     counts:{...counts,accepted:queue.accepted,skipped:queue.skipped},pending:waiting.length,waiting,working,turn:active,last,problem};
 }
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
@@ -152,9 +156,8 @@ function actorDir(){
 }
 const weightFiles=Object.entries(JSON.parse(await readFile(join(base,'scripts/gentle-sources.json'),'utf8')));
 async function desktopStatus(){
-  const sizes=await Promise.all(weightFiles.map(async([n,{bytes}])=>(await stat(join(runtime,'feiyu-gentle',n)).catch(()=>null))?.size===bytes));
-  return {desktop,runtime,actor:poseFiles.every(f=>existsSync(f)),browser:existsSync(findBrowser()),
-    voiceInstalled:voiceEnvReady(base,runtime)&&existsSync(join(runtime,'feiyu-engine/CosyVoice/cosyvoice/cli/cosyvoice.py'))&&sizes.every(Boolean)};
+  return resourceInventory({base,runtime,weights:weightFiles,actorFiles:poseFiles,browserPath:findBrowser(),
+    desktop,bundled:bundledWindows,installMode,installing:setup.state.phase==='installing'});
 }
 const fileType=p=>p.endsWith('.svg')?'image/svg+xml':p.endsWith('.webm')?'video/webm':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.png')?'image/png':p.endsWith('.webp')?'image/webp':'application/octet-stream';
 const files={
@@ -214,8 +217,13 @@ const server=http.createServer(async(req,res)=>{
       if(path==='/api/model-settings/models')return json(await brain.list(data));
       if(path==='/api/model-settings/test'){try{return json(await brain.test(data));}finally{broadcast();}}
       if(desktop && path==='/api/desktop-room')return json(await saveRoomPreference(data.url));
-      if(desktop && path==='/api/desktop-resources/retry-load'){
-        if(!setup.retryLoad())return json({error:'当前没有需要重新加载的模型。'},409);
+      if(path==='/api/resources/install-voice'){
+        if(!downloader)return json({error:'请使用桌面资源中心下载声库。'},409);
+        if(['installing','loading'].includes(setup.state.phase)||!downloader.start())return json({error:'声库已有任务正在进行。'},409);
+        return json({installing:true},202);
+      }
+      if(path==='/api/desktop-resources/retry-load'){
+        if(!setup.retryLoad((await desktopStatus()).voiceInstalled))return json({error:'当前没有需要重新加载的模型。'},409);
         return json({loading:true},202);
       }
       if(path==='/api/trial-gift'){
@@ -244,16 +252,13 @@ server.listen(listenPort,'127.0.0.1',()=>{
   if(desktop)console.log('FISH_READY '+origin);
   if(bundledWindows)void pruneLegacyChat(runtime).catch(()=>console.warn('旧文字模型清理未完成，已保留原文件。'));
   console.log('海底电台 '+origin+'   控制台 '+origin+'/studio');
-  if(setup)void setup.startup();
-  else {
-    voice.warm().catch(e=>console.error('语音：'+e.message)).finally(broadcast);
-  }
+  void setup.startup();
 });
 // Only a stage subscription starts the shared clock; REST reads or a control-only client do not.
 const heartbeat=setInterval(()=>{const expired=queue.expire();if(stages.size||expired)broadcast();},1000);heartbeat.unref();
 process.once('exit',()=>context?.close());
 async function shutdown(){
-  if(shuttingDown)return;shuttingDown=true;epoch++;gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();
+  if(shuttingDown)return;shuttingDown=true;epoch++;gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();downloader?.stop();
   stages.clear();shiftState();shift.save();voice.close();await room.disconnect().catch(()=>{});process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);

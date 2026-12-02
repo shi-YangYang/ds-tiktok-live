@@ -27,5 +27,6 @@ export const api = {
   listModels: data => json('model-settings/models', data),
   testModel: data => json('model-settings/test', data),
   resources: () => json('desktop-status'),
+  installVoice: () => json('resources/install-voice', {}),
   retryLoad: () => json('desktop-resources/retry-load', {})
 };

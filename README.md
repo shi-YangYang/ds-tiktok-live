@@ -17,11 +17,13 @@ Big Fat Fish alternates between writing code and sneaking in a round of *Pearl D
 ## Windows desktop edition (x64)
 
 1. Run `WhaleWave-1.0.0-windows-x64-setup.exe`. The app includes Node and uses WebView2 (the installer downloads the runtime if missing). Only **直播设置** (Settings) opens at launch. Select **显示大肥鱼** in its upper-right corner to open **【大肥鱼】**, the separate stage window for capture.
-2. In **回复模型**, enter your cloud API URL, key and model ID, test the connection and save. Download the gentle voice pack from Settings (about 5.43 GB plus inference dependencies). A private Python runtime is included, and the voice loads without a restart. The single **已准备** badge means both replies and speech are ready. For missing DLLs, install the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+2. In **回复模型**, enter your cloud API URL, key and model ID, test the connection and save. Download the gentle voice pack from **资源中心** (Resource Center) (about 5.43 GB plus inference dependencies). A private Python runtime is included, and the voice loads without a restart. The single **已准备** badge means both replies and speech are ready. For missing DLLs, install the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 3. In Douyin Live Companion use the portrait canvas and **Add source → [Window Capture](https://streamingtool.douyin.com/docs/guide_window) → 【大肥鱼】**. Do not capture the display or Settings. Keep the stage open, not minimized. For native-resolution capture choose **1080 × 1920**; choose **适应屏幕** to fit it back onto the monitor.
 4. Check audio separately: send a test message, check the mixer and listen to a short local recording. Capture the sound **once**. You still start the actual broadcast in Live Companion. Remembering a room in Settings does not connect to it automatically.
 
-Select **关闭大肥鱼** to close just the stage. Settings stays open so you can show it again. **Closing Settings closes the stage and exits the app.** Settings shows the writable data directory. To build on Windows, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), 64-bit Node 22.17+ and Rust MSVC, then run `npm ci` and `npm run desktop:build`. The installer appears in `dist/`.
+Select **关闭大肥鱼** to close just the stage. Settings stays open so you can show it again. **Closing Settings closes the stage and exits the app.** Resource Center lets you view and copy the data directory. To build on Windows, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), 64-bit Node 22.17+ and Rust MSVC, then run `npm ci` and `npm run desktop:build`. The installer appears in `dist/`.
+
+**Stuck on 准备中?** Click the status badge or open **资源中心**. It shows missing and wrong-sized files separately from missing runtime components. Download or repair the pack to reuse verified files; if the files are present but speech failed to start, try **重新加载** before **校验并修复**. If the cloud API is the missing piece, choose **配置模型**. No restart is needed.
 
 ### Choose a reply model
 

@@ -7,6 +7,7 @@
 - [005 · 桌面设置与开发启动](spec-005-native-settings/spec.md)
 - [006 · 云端回复与大肥鱼娘桌面设置](spec-006-cloud-studio/spec.md)
 - [007 · 本场上下文与傲娇主播](spec-007-live-context/spec.md)
+- [008 · 资源中心与桌面图标](spec-008-resource-center/spec.md)
 
 涉及多页联动或改变用户行为时，复制 [_template](_template/) 到 `spec-编号-短名/`，按下面的顺序维护：
 
