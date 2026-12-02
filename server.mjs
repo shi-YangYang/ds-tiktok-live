@@ -10,11 +10,12 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { makeConfiguredBrain } from './src/model-settings.mjs';
 import { makeReplyRouter } from './src/reply-router.mjs';
+import { makeLiveContext } from './src/live-context.mjs';
 import { makeRoom,roomURL,findBrowser } from './src/room.mjs';
 import { makeDirectRoom } from './src/room-direct.mjs';
 import { resolveRoomSession } from './src/room-session.mjs';
 import { makeShift } from './src/shift.mjs';
-import { makeGiftQueue } from './src/gift-queue.mjs';
+import { makeGiftQueue,giftDescription } from './src/gift-queue.mjs';
 import { makeGiftRules } from './src/gift-rules.mjs';
 import { makeCommentQueue } from './src/comment-queue.mjs';
 import { makeGentleVoice,voiceEnvReady } from './src/voice.mjs';
@@ -43,7 +44,8 @@ const setup=desktop?makeDesktopSetup({inventory:desktopStatus,voice,changed:broa
 const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
 const listeners=new Set(), audio=new Map(), queue=makeCommentQueue(), gifts=makeGiftQueue();
 const rules=makeGiftRules();
-let active=null,last=null,working=null,busy=false,problem='',epoch=0;
+let active=null,last=null,working=null,busy=false,problem='',epoch=0,context;
+let shuttingDown=false;
 const counts={answered:0,failed:0,giftAnswered:0,giftFailed:0};
 function shiftState(){return shift.update(stages.size>0 && !working && !active);}
 function state(){
@@ -88,7 +90,9 @@ const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').repla
 function enqueue(raw){
   const text=clean(raw.text,140),user=clean(raw.user,32)||'小听众',id=clean(raw.id,120)||randomUUID();
   if(!text)throw Error('弹幕不能为空');
-  if(!queue.add({source:raw.source,room:raw.room,id,user,text}))return {accepted:false,reason:'duplicate',id};
+  if(shuttingDown)return {accepted:false,reason:'closed',id};
+  const contextId=context.incoming({type:'chat',id,username:user,content:text});
+  if(contextId===null||!queue.add({source:raw.source,room:raw.room,id,user,text,contextId}))return {accepted:false,reason:'duplicate',id};
   // An idle worker claims the head synchronously before publishing the first snapshot.
   if(busy)broadcast();else void run();
   return {accepted:true,id};
@@ -96,11 +100,15 @@ function enqueue(raw){
 function receiveGift(raw){
   const gift=clean(raw.gift,48),user=clean(raw.user,32)||'观众',id=clean(raw.id,120)||randomUUID(),count=raw.count??1;
   if(!gift||!Number.isSafeInteger(count)||count<1)throw Error('需要礼物名和有效数量');
-  const receipt=gifts.add({source:raw.source,room:raw.room,id,user,gift,count},rules.match(gift));
+  if(shuttingDown)return {accepted:false,reason:'closed',id};
+  const text=giftDescription(gift,count);
+  const contextId=context.incoming({type:'gift',id,username:user,content:text,gift,count});
+  if(contextId===null)return {accepted:false,reason:'duplicate',id};
+  const receipt=gifts.add({source:raw.source,room:raw.room,id,user,gift,count,contextId},rules.match(gift));
   if(receipt.accepted){if(busy)broadcast();else void run();}
   return receipt;
 }
-function reset(){epoch++;gifts.clear();queue.clear();active=null;last=null;working=null;problem='';broadcast();}
+function reset(){epoch++;gifts.clear();queue.clear();audio.clear();active=null;last=null;working=null;problem='';context.reset();broadcast();}
 async function run(){
   if(busy)return;busy=true;
   try {
@@ -110,7 +118,7 @@ async function run(){
       const isGift=q.kind==='gift',meta=isGift?{kind:'gift',gift:q.gift,count:q.count,action:q.action,line:q.line}:{kind:'chat'};
       working={id:q.id,user:q.user,text:q.text,...meta};problem='';broadcast();
       try {
-        const answer=isGift?q.line:await replies.answer(q,room.state.phase);
+        const answer=isGift?q.line:await replies.answer(q,room.state.phase,context.forReply(q.contextId));
         if(gen!==epoch)continue;
         const {buffer,duration,voice:voiceInfo,computeMs}=isGift?await rules.audioFor(q.gift):await voice.speak(answer);
         if(gen!==epoch)continue;
@@ -118,7 +126,12 @@ async function run(){
         const turn={...meta,id:key,source:q.source,commentId:q.id,user:q.user,question:q.text,answer,audio:'/audio/'+key+'.wav',startAt:Date.now()+650,duration,voice:voiceInfo,computeMs};
         working=null;active=turn;broadcast();
         while(epoch===gen && Date.now()<turn.startAt+duration+160) await sleep(Math.max(1,Math.min(300,turn.startAt+duration+160-Date.now())));
-        if(gen===epoch){last=turn;active=null;counts[isGift?'giftAnswered':'answered']++;broadcast();await sleep(320);}
+        if(gen===epoch){
+          last=turn;active=null;counts[isGift?'giftAnswered':'answered']++;
+          try{context.spoken(q.contextId,answer);}
+          catch{problem='这句已播完，但未写入本场上下文。';console.warn(problem);}
+          broadcast();await sleep(320);
+        }
       }catch(e){if(gen===epoch){problem=String(e.message).split('\n')[0];counts[isGift?'giftFailed':'failed']++;console.error('来信处理：'+problem);}}
       finally{if(gen===epoch)working=null;broadcast();}
     }
@@ -226,6 +239,7 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){json({error:String(e.message).split('\n')[0]},400);}
 });
 server.listen(listenPort,'127.0.0.1',()=>{
+  context=makeLiveContext(runtime);
   port=server.address().port;origin='http://127.0.0.1:'+port;
   if(desktop)console.log('FISH_READY '+origin);
   if(bundledWindows)void pruneLegacyChat(runtime).catch(()=>console.warn('旧文字模型清理未完成，已保留原文件。'));
@@ -237,9 +251,9 @@ server.listen(listenPort,'127.0.0.1',()=>{
 });
 // Only a stage subscription starts the shared clock; REST reads or a control-only client do not.
 const heartbeat=setInterval(()=>{const expired=queue.expire();if(stages.size||expired)broadcast();},1000);heartbeat.unref();
-let shuttingDown=false;
+process.once('exit',()=>context?.close());
 async function shutdown(){
-  if(shuttingDown)return;shuttingDown=true;clearInterval(heartbeat);
+  if(shuttingDown)return;shuttingDown=true;epoch++;gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();
   stages.clear();shiftState();shift.save();voice.close();await room.disconnect().catch(()=>{});process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);

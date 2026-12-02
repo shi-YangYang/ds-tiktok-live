@@ -56,10 +56,11 @@ try {
   m.save(form);
   const restored=makeConfiguredBrain(file);
   assert.equal(restored.state.phase,'configured');
-  assert.equal(await restored.answer('你在忙什么？'),'来自海底的答复。');
+  const context={history:[],current:{id:1,type:'chat',username:'海盐',content:'你在忙什么？',timestamp:42}};
+  assert.equal(await makeReplyRouter(restored).answer({source:'douyin',text:context.current.content},'watching',context),'来自海底的答复。');
   assert.equal(makeConfiguredBrain(file).state.phase,'ready');
   assert.deepEqual(calls.at(-1).body.messages.map(x=>x.role),['system','user']);
-  assert.equal(calls.at(-1).body.messages[1].content,'你在忙什么？');
+  assert.deepEqual(JSON.parse(calls.at(-1).body.messages[1].content),context);
   assert.equal(calls.at(-1).body.stream,false);
   assert.equal(Object.hasOwn(calls.at(-1).body,'thinking'),false);
   assert.equal(calls.at(-1).auth,'Bearer '+key);

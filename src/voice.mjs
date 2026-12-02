@@ -56,6 +56,9 @@ export function makeGentleVoice(base,runtime,changed){
         if(o.event==='fatal'){die(o.error);return;}
         if(o.event==='ready'){
           if(!validated(o.voice)){die('实际载入的声线不是 Gentle C3 / N10');proc.kill();return;}
+          // CosyVoice can log a viewer's text in a short-utterance warning.
+          // Keep startup diagnostics, never append live speech to a persistent log.
+          proc.stderr.unpipe(log);proc.stderr.resume();log.end();
           clearTimeout(timer);phase='ready';meta=o.voice;problem='';resolve(meta);changed();return;
         }
         const pending=jobs.get(o.id);if(!pending)return;jobs.delete(o.id);

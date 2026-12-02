@@ -11,18 +11,18 @@ export function makeCommentQueue(now=Date.now){
     skipped+=n;return n;
   }
   return {
-    add({id,user,text,source,room}){
+    add({id,user,text,source,room,contextId}){
       const key=JSON.stringify([source,room||'',id]);
       if(seen.has(key))return false;
       seen.add(key);if(seen.size>RECENT_IDS)seen.delete(seen.values().next().value);
       expire();
       if(entries.length===MAX_WAITING){entries.shift();skipped++;}
-      entries.push({id,user,text,source,at:now()});accepted++;return true;
+      entries.push({id,user,text,source,contextId,at:now()});accepted++;return true;
     },
     take(){expire();return entries.shift();},
     waiting(){expire();return entries.map(({id,user,text})=>({id,user,text}));},
     expire,
-    clear(){entries.length=0;},
+    clear(){entries.length=0;seen.clear();},
     get accepted(){return accepted;},
     get skipped(){return skipped;}
   };

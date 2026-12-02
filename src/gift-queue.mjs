@@ -1,14 +1,15 @@
 // Gift events are distinct from chat messages; only mapped gifts get a turn.
+export const giftDescription=(gift,count)=>'送出「'+gift+'」'+(count>1?' ×'+count:'');
 export function makeGiftQueue(){
   const pending=[],seen=new Set();
   return {
-    add({id,user,gift,count,source,room},rule){
+    add({id,user,gift,count,source,room,contextId},rule){
       if(!rule)return {accepted:false,reason:'unmapped',id};
       const key=JSON.stringify([source,room,id]);
       if(seen.has(key))return {accepted:false,reason:'duplicate',id};
       if(pending.length>=128)return {accepted:false,reason:'full',id};
       seen.add(key);if(seen.size>1800)seen.delete(seen.values().next().value);
-      pending.push({id,kind:'gift',user,gift,count,source,action:rule.action,line:rule.line,text:'送出「'+gift+'」'+(count>1?' ×'+count:'')});
+      pending.push({id,kind:'gift',user,gift,count,source,contextId,action:rule.action,line:rule.line,text:giftDescription(gift,count)});
       return {accepted:true,id};
     },
     take:()=>pending.shift(),

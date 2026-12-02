@@ -8,9 +8,9 @@ export function makeReplyRouter(cloud, preview){
         ? {...cloud.state,provider:'development-preview',phase:'ready',label:'开发试播回复'}
         : cloud.state;
     },
-    answer(comment,phase){
+    answer(comment,phase,context){
       return comment.source==='trial' && canPreview(phase)
-        ? preview(comment) : cloud.answer(comment.text);
+        ? preview(comment,context) : cloud.answer(context);
     }
   };
 }

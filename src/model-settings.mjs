@@ -1,6 +1,6 @@
 import {readFileSync, writeFileSync, renameSync, rmSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {cleanAnswer, persona} from './reply-text.mjs';
+import {cleanAnswer, replyMessages} from './reply-text.mjs';
 
 const defaults={mode:'api',baseUrl:'https://api.deepseek.com',model:'',apiKey:''};
 const visible=({mode,baseUrl,model,apiKey})=>({mode,baseUrl,model,hasKey:!!apiKey});
@@ -120,11 +120,11 @@ export function makeConfiguredBrain(file){
       catch(e){probeResult(c,e.message);throw e;}
       return {ok:true,model:c.model};
     },
-    async answer(message){
+    async answer(context){
       const c=saved;
       if(!c.model)throw Error('请先在「回复模型」中配置云端 API。');
       try{
-        const answer=cleanAnswer(await chat(c,[{role:'system',content:persona},{role:'user',content:message}]));
+        const answer=cleanAnswer(await chat(c,replyMessages(context)));
         if(sameApi(saved,c))markActive({ok:true,error:''});return answer;
       }catch(e){if(sameApi(saved,c))markActive({ok:false,error:e.message});throw e;}
     }

@@ -52,7 +52,7 @@ def main():
    sf.write(OUT/(i+'.wav'),a*min(1.,.98/max(peak,1e-7)),sr,subtype='PCM_16')
    event({'event':'audio','id':i,'voice':meta,'peak':round(peak,4),'computeMs':round((time.monotonic()-start)*1000)})
   except Exception as e:
-   traceback.print_exc(file=sys.stderr);event({'event':'error','id':req.get('id'),'error':str(e)})
+   event({'event':'error','id':req.get('id'),'error':'C3 播音失败：'+type(e).__name__})
 if __name__=='__main__':
  try:
   with contextlib.redirect_stdout(sys.stderr):main()

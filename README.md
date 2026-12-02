@@ -10,7 +10,9 @@ Big Fat Fish alternates between writing code and sneaking in a round of *Pearl D
 
 **How does the pay meter work?** While a stage or its console preview is open, each second of focus earns one fictional fish coin toward a daily goal of 3,600. Breaks count as visits, not paid time; reading, speaking and closing all stages also pause earnings. All windows share the same tally. Reopening resumes the same day's shift, and the totals reset at local midnight. The coins have no monetary value.
 
-**Gift reactions.** 小心心 gets a head tilt and floating hearts, 玫瑰 a flower to smell, and 墨镜 a quick switch back to coding. The desk chalkboard lists all three. Each comes with a prerecorded gentle-voice line, so a gift needs no model download or live synthesis. The current reply always finishes first; queued gifts then play in arrival order before chat resumes. Other gifts are ignored. To listen locally, open the stage with sound, choose a gift under “本机试播 → 试播礼物” and click “模拟送礼”.
+**Can she follow up?** Within a session she sees recent public chat, gifts and her own completed replies, with nicknames kept distinct. Her quick, teasing but kind manner is adapted from [the same character card as BigFatFish’s tsundere preset](https://aigengtu.com/persona); the gentle voice is unchanged. Hiding the stage keeps the conversation. Switching rooms, returning to rehearsal or quitting clears it; the next launch removes leftovers from a crash. There are no cross-session viewer profiles.
+
+**Gift reactions.** 小心心 gets a head tilt and floating hearts, 玫瑰 a flower to smell, and 墨镜 a quick switch back to coding. The desk chalkboard lists all three. Each comes with a prerecorded gentle-voice line, so a gift needs no model download or live synthesis. The current reply always finishes first; queued gifts then play in arrival order before chat resumes. Other gifts are noted but do not trigger a reaction. To listen locally, open the stage with sound, choose a gift under “本机试播 → 试播礼物” and click “模拟送礼”.
 
 ## Windows desktop edition (x64)
 
@@ -23,7 +25,7 @@ Select **关闭大肥鱼** to close just the stage. Settings stays open so you c
 
 ### Choose a reply model
 
-Production chat uses only your configured cloud API. Enter the base URL and key, fetch the model IDs or type one, then test the connection and save. Testing sends a short request but does not put the reply on stage. Viewer messages go to that service; voice synthesis stays on your machine. The stored key is not shown in Settings. Do not share the app’s `model-settings.json`.
+Production chat uses only your configured cloud API. Enter the base URL and key, fetch the model IDs or type one, then test the connection and save. Testing sends a short request but does not put the reply on stage. The current comment and a short window of public nicknames, comments, gifts and completed replies go to that service. Local history is session-only; the provider has its own retention policy. Voice synthesis stays on your machine. The stored key is not shown in Settings. Do not share the app’s `model-settings.json`.
 
 ## Develop in the native Tauri window
 
