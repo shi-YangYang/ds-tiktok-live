@@ -12,20 +12,21 @@ import { makeConfiguredBrain } from './src/model-settings.mjs';
 import { makeReplyRouter } from './src/reply-router.mjs';
 import { makeLiveContext } from './src/live-context.mjs';
 import { makeRoom,roomURL,findBrowser } from './src/room.mjs';
-import { makeDirectRoom } from './src/room-direct.mjs';
-import { resolveRoomSession } from './src/room-session.mjs';
 import { makeShift } from './src/shift.mjs';
 import { makeGiftQueue,giftDescription } from './src/gift-queue.mjs';
 import { makeGiftRules } from './src/gift-rules.mjs';
 import { makeCommentQueue } from './src/comment-queue.mjs';
 import { resourceInventory } from './src/resources.mjs';
+import {makeDirectLogin} from './src/direct-login.mjs';
+import {monitorProfile} from './src/monitor-profile.mjs';
 import { makeSourceVoiceInstall } from './src/source-voice-install.mjs';
-import { makeGentleVoice } from './src/voice.mjs';
+import { makeGentleVoice,voiceEnvReady } from './src/voice.mjs';
 const base=fileURLToPath(new URL('./',import.meta.url));
 const runtime=resolve(process.env.FISH_RUNTIME||join(base,'.runtime'));await mkdir(runtime,{recursive:true});
 const desktop=process.env.FISH_DESKTOP==='1',listenPort=Number(process.env.FISH_PORT||17871);
 let port,origin;
 const savedRoom=join(runtime,'remembered-room.json');
+let roomMaintenance=false;
 async function roomPreference(){
   try{const {url}=JSON.parse(await readFile(savedRoom,'utf8'));return {url:url?roomURL(url):''};}
   catch(e){if(e.code&&e.code!=='ENOENT')throw e;return {url:''};}
@@ -41,7 +42,7 @@ const sourceEntry=desktop && process.env.FISH_DESKTOP_SOURCE==='1' &&
   process.argv[1] && resolve(process.argv[1])===join(base,'scripts','desktop-dev-service.mjs');
 const replies=makeReplyRouter(brain,sourceEntry
   ? (await import('./scripts/dev-trial-reply.mjs')).developmentReply : undefined);
-const voice=makeGentleVoice(base,runtime,broadcast);
+const voice=makeGentleVoice(base,runtime,broadcast,()=>setup.state.phase==='installing');
 const setup=makeDesktopSetup({inventory:desktopStatus,voice,changed:broadcast});
 const installMode=bundledWindows?'desktop':sourceEntry||!desktop?'source':'manual';
 const downloader=installMode==='source'?makeSourceVoiceInstall(base,runtime,(line,detail)=>setup.signal(line,detail)):null;
@@ -62,34 +63,11 @@ function state(){
     counts:{...counts,accepted:queue.accepted,skipped:queue.skipped},pending:waiting.length,waiting,working,turn:active,last,problem};
 }
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
-// One active reader. Retired sessions cannot publish or enqueue during a mode change.
-function source(mode) {
-  let reader;
-  const guard=fn=>(...args)=>{if(reader===activeReader)return fn(...args);};
-  const notify=guard(()=>{
-    if(['error','closed'].includes(reader.state.phase))gifts.clear();
-    broadcast();
-  });
-  const args=[notify,guard(enqueue),guard(receiveGift)];
-  reader=mode==='direct'?makeDirectRoom(...args,{resolveSession:resolveRoomSession}):makeRoom(runtime,...args);
-  return reader;
-}
-let mode='direct', activeReader=source(mode);
-const room={
-  get state(){return {...activeReader.state,mode};},
-  connect(url,next){
-    const previous=activeReader;
-    mode=next;activeReader=source(mode);
-    void previous.disconnect().catch(()=>{});
-    return activeReader.connect(url);
-  },
-  disconnect(){
-    const previous=activeReader;
-    mode='direct';activeReader=source(mode);
-    const closing=previous.disconnect();
-    broadcast();return closing;
-  }
-};
+// A single DOM reader owns the browser and serializes profile handoff between modes.
+const room=makeRoom(runtime,()=>{
+  if(['error','closed'].includes(room.state.phase))gifts.clear();
+  broadcast();
+},enqueue,receiveGift,{backgroundLogin:makeDirectLogin(runtime,{profileFor:monitorProfile})});
 const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()].slice(0,n).join('');
 function enqueue(raw){
   const text=clean(raw.text,140),user=clean(raw.user,32)||'小听众',id=clean(raw.id,120)||randomUUID();
@@ -217,7 +195,17 @@ const server=http.createServer(async(req,res)=>{
       if(path==='/api/model-settings/models')return json(await brain.list(data));
       if(path==='/api/model-settings/test'){try{return json(await brain.test(data));}finally{broadcast();}}
       if(desktop && path==='/api/desktop-room')return json(await saveRoomPreference(data.url));
+      if(path==='/api/resources/check-device'){await voice.refreshCompute();return json(voice.state.compute);}
+      if(path==='/api/resources/voice-device'){
+        if(data?.device!=='cpu'&&data?.device!=='gpu')return json({error:'请选择 CPU 或 GPU。'},400);
+        return json(await voice.setDevice(data.device));
+      }
+      if(path==='/api/resources/nvidia'){
+        return json(await voice.downloadCUDA(),202);
+      }
+      if(path==='/api/resources/nvidia/cancel')return json(await voice.cancelCUDA());
       if(path==='/api/resources/install-voice'){
+        if(voiceEnvReady(base,runtime)&&['downloading','installing','verifying'].includes(voice.state.compute?.cuda.phase))return json({error:'请等 NVIDIA 组件任务完成，或先取消任务。'},409);
         if(!downloader)return json({error:'请使用桌面资源中心下载声库。'},409);
         if(['installing','loading'].includes(setup.state.phase)||!downloader.start())return json({error:'声库已有任务正在进行。'},409);
         return json({installing:true},202);
@@ -236,12 +224,23 @@ const server=http.createServer(async(req,res)=>{
         return json(enqueue({...data,source:'trial',room:'local'}),202);
       }
       if(path==='/api/connect'){
-        const u=roomURL(data.url), next=data.mode??'direct';
-        if(!['direct','web'].includes(next))return json({error:'请选择直连消息流或网页读取'},400);
-        if(!['local','closed','error'].includes(room.state.phase))return json({error:'请先断开当前房间'},409);
-        reset();void room.connect(u,next).catch(()=>{});return json({opening:u,mode:next},202);
+        const u=roomURL(data.url), next=data.mode??'web';
+        if(!['web','background'].includes(next)||'checkOnly' in data)return json({error:'请选择「网页监控」或「后台监控」连接直播间。'},400);
+        const current=room.state;
+        const resume=current.phase==='login_ready' && next==='background' && current.mode===next && current.url===u;
+        if(roomMaintenance||(!resume&&!['local','closed','error'].includes(current.phase)))return json({error:'请先断开当前房间'},409);
+        if(!resume)reset();
+        void room.connect(u,next).catch(()=>{});return json({opening:u,mode:next},202);
       }
-      if(path==='/api/disconnect'){reset();await room.disconnect();return json({local:true});}
+      if(path==='/api/background-login/check'){
+        if(roomMaintenance||!room.recheckLogin(roomURL(data.url)))return json({error:'没有等待重新检查的后台登录窗口。'},409);
+        return json({checking:true},202);
+      }
+      if(path==='/api/disconnect'){
+        if(roomMaintenance)return json({error:'正在关闭连接，请稍候。'},409);
+        roomMaintenance=true;
+        try{reset();await room.disconnect();return json({local:true});}finally{roomMaintenance=false;}
+      }
     }
     json({error:'没有这个页面'},404);
   }catch(e){json({error:String(e.message).split('\n')[0]},400);}
@@ -251,7 +250,7 @@ server.listen(listenPort,'127.0.0.1',()=>{
   port=server.address().port;origin='http://127.0.0.1:'+port;
   if(desktop)console.log('FISH_READY '+origin);
   if(bundledWindows)void pruneLegacyChat(runtime).catch(()=>console.warn('旧文字模型清理未完成，已保留原文件。'));
-  console.log('海底电台 '+origin+'   控制台 '+origin+'/studio');
+  console.log('ds-live '+origin+'   控制台 '+origin+'/studio');
   void setup.startup();
 });
 // Only a stage subscription starts the shared clock; REST reads or a control-only client do not.

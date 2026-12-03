@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod service;
+#[cfg(all(windows, not(debug_assertions)))]
+mod voice_install;
 
 use service::{Backend, Paths};
 use std::{sync::Mutex, thread, time::Duration};
@@ -10,7 +12,7 @@ use tauri::{
 };
 
 const PROGRAM: &str = "【大肥鱼】";
-const SETTINGS: &str = "大肥鱼 · 直播设置";
+const SETTINGS: &str = "ds-live · 直播设置";
 const WEBVIEW_ARGS: &str = "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
 #[derive(Default)]
@@ -29,14 +31,14 @@ fn tell(win: &WebviewWindow, message: &str) {
 }
 fn render_error(win: &WebviewWindow, message: &str) {
     let literal = serde_json::to_string(message).unwrap();
-    let _=win.eval(format!("if(document.getElementById('heading')){{document.getElementById('heading').textContent='工位没有启动';document.getElementById('status').textContent={literal};}}"));
+    let _=win.eval(format!("if(document.getElementById('heading')){{document.getElementById('heading').textContent='ds-live 启动失败';document.getElementById('status').textContent={literal};}}"));
 }
 fn bootstrap(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     if let Some(w) = app.get_webview_window("startup") {
         return Ok(w);
     }
     WebviewWindowBuilder::new(app, "startup", WebviewUrl::App("index.html".into()))
-        .title("大肥鱼 · 启动")
+        .title("ds-live · 启动")
         .inner_size(470., 240.)
         .center()
         .resizable(true)
@@ -162,14 +164,27 @@ fn show_panel(app: &AppHandle, which: Panel, port: u16) -> Result<(), String> {
                     });
                     false
                 }
-                (Panel::Settings, "/desktop-ui/setup-resources") if bare => {
+                (
+                    Panel::Settings,
+                    action @ ("/desktop-ui/setup-resources"
+                    | "/desktop-ui/cancel-voice-download"
+                    | "/desktop-ui/open-voice-install-log"),
+                ) if bare => {
                     let app = handle.clone();
+                    let action = action.to_owned();
                     thread::spawn(move || {
                         let service = app.state::<Backend>();
                         if *service.port.lock().unwrap() != Some(port) {
                             return;
                         }
-                        if let Err(e) = Paths::new(&app).and_then(|paths| service.install(&paths)) {
+                        let result = match action.as_str() {
+                            "/desktop-ui/cancel-voice-download" => service.cancel_download(),
+                            "/desktop-ui/open-voice-install-log" => {
+                                Paths::new(&app).and_then(|p| p.open_install_log())
+                            }
+                            _ => Paths::new(&app).and_then(|p| service.install(&p)),
+                        };
+                        if let Err(e) = result {
                             if let Some(w) = app.get_webview_window("settings") {
                                 tell(&w, &e)
                             }
@@ -285,7 +300,7 @@ fn main() {
             });
             Ok(())
         })
-        .build(tauri::generate_context!()).expect("不能创建大肥鱼桌面应用")
+        .build(tauri::generate_context!()).expect("无法创建 ds-live 桌面应用")
         .run(|app,event| match event {
             RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == "stage" => {
                 sync_stage_state(app);

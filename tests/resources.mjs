@@ -12,6 +12,9 @@ try{
   await add('feiyu-gentle/.parts/c.bin/0.tmp',3);
   await add('feiyu-gentle/.parts/c.bin/0',1);await add('feiyu-gentle/.parts/c.bin/9',22); // same segment and out-of-range fragments are not counted twice
   const partial=await scan(true);
+  assert.deepEqual(partial.logs,{install:false,load:false});
+  await add('voice-install.log',1);await mkdir(join(runtime,'gentle-worker.log'));
+  assert.deepEqual((await scan(false)).logs,{install:true,load:false});
   assert.deepEqual(partial.voicePack.issues,[{file:'b.bin',status:'incomplete'},{file:'c.bin',status:'missing'}]);
   assert.equal(partial.voicePack.present,1);assert.equal(partial.voicePack.received,13);assert(!partial.voiceInstalled&&!partial.actor&&!partial.browser);
   for(const [f,n] of [['b.bin',11],['c.bin',12]])await add('feiyu-gentle/'+f,n);

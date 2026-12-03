@@ -68,6 +68,24 @@ fn child_dir(path: PathBuf) -> PathBuf {
 }
 
 impl Paths {
+    #[cfg(all(windows, not(debug_assertions)))]
+    pub fn open_install_log(&self) -> Result<(), String> {
+        // The WebView cannot choose a path or program, or fetch the contents.
+        let log = self.runtime.join(crate::voice_install::LOG);
+        if !fs::symlink_metadata(&log).is_ok_and(|m| m.is_file()) {
+            return Err("安装日志不存在，请在资源中心重新检查。".into());
+        }
+        let system = std::env::var_os("SystemRoot").ok_or("未找到 Windows 系统目录。")?;
+        Command::new(PathBuf::from(system).join("System32/notepad.exe"))
+            .arg(&log)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("打开安装日志失败：{e}。文件位置：{}", log.display()))
+    }
+    #[cfg(not(all(windows, not(debug_assertions))))]
+    pub fn open_install_log(&self) -> Result<(), String> {
+        Err("请从数据目录打开安装日志。".into())
+    }
     // A source build (including on Windows) never looks in packaged resources.
     #[cfg(debug_assertions)]
     pub fn new(_app: &AppHandle) -> Result<Self, String> {
@@ -119,7 +137,7 @@ pub struct Backend {
     pub port: Mutex<Option<u16>>,
     child: Mutex<Option<Child>>,
     #[cfg(all(windows, not(debug_assertions)))]
-    installing: Mutex<Option<Child>>,
+    installing: Mutex<Option<crate::voice_install::Job>>,
     pub windows: Mutex<()>,
 }
 fn ready_port(line: &str) -> Option<u16> {
@@ -183,7 +201,7 @@ impl Backend {
         self.port.lock().unwrap().take();
         #[cfg(all(windows, not(debug_assertions)))]
         if let Some(mut installer) = self.installing.lock().unwrap().take() {
-            Self::cancel_installer(&mut installer);
+            Self::cancel_installer(&mut installer.child);
         }
         if let Some(mut child) = self.child.lock().unwrap().take() {
             drop(child.stdin.take());
@@ -218,7 +236,7 @@ impl Backend {
         if matches!(child.try_wait(), Ok(Some(_))) {
             return;
         }
-        // Cancel only this owned cmd.exe and its descendants (curl, Python, etc.).
+        // Cancel only this owned installer and its descendants (pip, uv, curl, etc.).
         // Keep the process handle alive until taskkill finishes; never select by image name.
         if let Some(root) = std::env::var_os("SystemRoot") {
             if let Ok(mut killer) = Command::new(PathBuf::from(root).join("System32/taskkill.exe"))
@@ -241,6 +259,25 @@ impl Backend {
     }
 
     #[cfg(all(windows, not(debug_assertions)))]
+    fn install_failed(&self, failure: crate::voice_install::Failure) -> Result<(), String> {
+        let error = serde_json::json!({"message": failure.message, "logged": failure.logged});
+        self.setup_signal(format!("FISH_SETUP ERROR {error}\n").as_bytes())
+    }
+    #[cfg(all(windows, not(debug_assertions)))]
+    pub fn cancel_download(&self) -> Result<(), String> {
+        if let Some(job) = self.installing.lock().unwrap().as_mut() {
+            if !job.cancelled && matches!(job.child.try_wait(), Ok(None)) {
+                job.cancelled = true;
+                Self::cancel_installer(&mut job.child);
+            }
+        }
+        Ok(())
+    }
+    #[cfg(not(all(windows, not(debug_assertions))))]
+    pub fn cancel_download(&self) -> Result<(), String> {
+        Ok(())
+    }
+    #[cfg(all(windows, not(debug_assertions)))]
     pub fn install(&self, paths: &Paths) -> Result<(), String> {
         {
             let mut task = self.installing.lock().unwrap();
@@ -248,63 +285,31 @@ impl Backend {
                 return Ok(());
             }
             self.setup_signal(b"FISH_SETUP START\n")?;
-            let spawn = || -> Result<Child, String> {
-                if !paths.service.join("install-models.cmd").is_file() {
-                    return Err("缺少声库下载工具，请修复安装。".into());
-                }
-                let cmd =
-                    PathBuf::from(std::env::var_os("SystemRoot").ok_or("找不到 Windows 系统目录")?)
-                        .join("System32/cmd.exe");
-                // Only this packaged command runs; neither filesystem path becomes shell text.
-                Command::new(cmd)
-                    .args(["/d", "/c", "install-models.cmd"])
-                    .current_dir(&paths.service)
-                    .env("FISH_RUNTIME", &paths.runtime)
-                    .creation_flags(0x00000010)
-                    .spawn()
-                    .map_err(|e| format!("打开声库下载窗口失败：{e}"))
-            };
-            match spawn() {
-                Ok(child) => *task = Some(child),
-                Err(e) => {
-                    self.setup_signal(b"FISH_SETUP FAILED\n")?;
-                    return Err(e);
-                }
+            match crate::voice_install::start(&paths.service, &paths.runtime) {
+                Ok(job) => *task = Some(job),
+                Err(failure) => return self.install_failed(failure),
             }
         }
-        // This is the setup navigation's background thread. Never hold the install
-        // or service mutex while waiting for a download; the owner can still close.
+        // Serialize completion with the next start, but do not hold the mutex while waiting.
         loop {
             thread::sleep(Duration::from_millis(200));
             let mut task = self.installing.lock().unwrap();
-            let Some(child) = task.as_mut() else {
+            let Some(job) = task.as_mut() else {
                 return Ok(());
             };
-            let status = match child.try_wait() {
+            let status = match job.child.try_wait() {
                 Ok(None) => continue,
                 Ok(Some(status)) => Ok(status),
                 Err(e) => {
-                    Self::cancel_installer(child);
+                    Self::cancel_installer(&mut job.child);
                     Err(format!("未能读取声库下载结果：{e}"))
                 }
             };
-            task.take();
-            // Serialize the terminal record with the next start. Exit 0 is emitted
-            // only after the voice installer has finished successfully.
-            if status.as_ref().is_ok_and(|s| s.success()) {
-                return self.setup_signal(b"FISH_SETUP OK\n");
-            }
-            // Keep actionable causes in the resource center, not only a transient notice.
-            self.setup_signal(match status.as_ref().ok().and_then(|s| s.code()) {
-                Some(21) => b"FISH_SETUP FAILED VC\n",
-                Some(22) => b"FISH_SETUP FAILED PYTHON\n",
-                _ => b"FISH_SETUP FAILED\n",
-            })?;
-            return match status?.code() {
-                Some(21) => Err("请安装 Microsoft Visual C++ v14 x64 运行库，再下载温柔声库。\nhttps://aka.ms/vc14/vc_redist.x64.exe".into()),
-                Some(22) => Err("软件内置的 Python 环境不完整，请重新运行大肥鱼安装包修复。".into()),
-                Some(1) => Err(format!("声库安装未完成。详情见：\n{}", paths.runtime.join("voice-install.log").display())),
-                _ => Ok(()), // Closing the download console cancels it; settings offers retry.
+            let mut job = task.take().unwrap();
+            return match job.finish(status) {
+                Ok(()) if job.cancelled => self.setup_signal(b"FISH_SETUP CANCELLED\n"),
+                Ok(()) => self.setup_signal(b"FISH_SETUP OK\n"),
+                Err(failure) => self.install_failed(failure),
             };
         }
     }

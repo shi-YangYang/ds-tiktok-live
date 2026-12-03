@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "大肥鱼的摸鱼工位",
+  "productName": "ds-live",
   "version": "1.0.0",
   "identifier": "studio.whalewave.live",
   "build": { "frontendDist": "frontend" },

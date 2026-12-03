@@ -1,4 +1,4 @@
-# Big Fat Fish's Underwater Desk
+# ds-live
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -16,16 +16,16 @@ Big Fat Fish alternates between writing code and sneaking in a round of *Pearl D
 
 ## Windows desktop edition (x64)
 
-1. Run `WhaleWave-1.0.0-windows-x64-setup.exe`. The app includes Node and uses WebView2 (the installer downloads the runtime if missing). Only **直播设置** (Settings) opens at launch. Select **显示大肥鱼** in its upper-right corner to open **【大肥鱼】**, the separate stage window for capture.
+1. Run `ds-live-1.0.0-windows-x64-setup.exe`. The app includes Node and uses WebView2 (the installer downloads the runtime if missing). Only **直播设置** (Settings) opens at launch. Select **显示大肥鱼** in its upper-right corner to open **【大肥鱼】**, the separate stage window for capture.
 2. In **回复模型**, enter your cloud API URL, key and model ID, test the connection and save. Download the gentle voice pack from **资源中心** (Resource Center) (about 5.43 GB plus inference dependencies). A private Python runtime is included, and the voice loads without a restart. The single **已准备** badge means both replies and speech are ready. For missing DLLs, install the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 3. In Douyin Live Companion use the portrait canvas and **Add source → [Window Capture](https://streamingtool.douyin.com/docs/guide_window) → 【大肥鱼】**. Do not capture the display or Settings. Keep the stage open, not minimized. For native-resolution capture choose **1080 × 1920**; choose **适应屏幕** to fit it back onto the monitor.
 4. Check audio separately: send a test message, check the mixer and listen to a short local recording. Capture the sound **once**. You still start the actual broadcast in Live Companion. Remembering a room in Settings does not connect to it automatically.
 
-Select **关闭大肥鱼** to close just the stage. Settings stays open so you can show it again. **Closing Settings closes the stage and exits the app.** Resource Center lets you view and copy the data directory. To build on Windows, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), 64-bit Node 22.17+ and Rust MSVC, then run `npm ci` and `npm run desktop:build`. The installer appears in `dist/`.
+Select **关闭大肥鱼** to close just the stage. Settings stays open so you can show it again. **Closing Settings closes the stage and exits the app.** Resource Center lets you view and copy the data directory. If a voice download fails on Windows, it shows the cause; select **查看安装日志** to open the installation log when available. To build on Windows, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), 64-bit Node 22.17+ and Rust MSVC, then run `npm ci` and `npm run desktop:build`. The installer appears in `dist/`.
 
 **Stuck on 准备中?** Click the status badge or open **资源中心**. It shows missing and wrong-sized files separately from missing runtime components. Download or repair the pack to reuse verified files; if the files are present but speech failed to start, try **重新加载** before **校验并修复**. If the cloud API is the missing piece, choose **配置模型**. No restart is needed.
 
-**Which device generates the voice?** See 资源中心 → 温柔声库 → 合成设备. On a compatible Mac, the speech-language and acoustic models run on the Apple GPU (MPS); the vocoder stays on the CPU at its native precision. On Windows the app prefers a supported NVIDIA CUDA GPU and can prepare its optional runtime in the background, including for existing CPU installations. No model weights are downloaded again. CPU synthesis stays available while downloading or when there is no compatible GPU. A device failure retries the same line on the CPU.
+**CPU or GPU?** Windows defaults to CPU. To use NVIDIA, download the optional component in **资源中心 → NVIDIA 加速组件**. The panel shows bytes received, download progress, installation and verification. When it is ready, select **NVIDIA GPU** under **语音推理设备**. Downloading alone does not change the device, and CPU speech needs no NVIDIA files. On Mac, choose CPU or Apple GPU without downloading CUDA; the MPS path keeps the vocoder on CPU. The choice is saved, a switch waits for the current synthesis to finish, and the panel shows the actual device.
 
 ### Choose a reply model
 
@@ -57,8 +57,11 @@ Run `npm run main` for a stable local URL. This starts the web service without a
 ## Use it with Douyin
 
 - Capture the **stage**, not the console, in Douyin Live Companion or OBS. For an OBS browser source, use the stage URL and set it to **1080 × 1920**. If OBS captures audio from the source, don't capture that same sound through desktop audio.
-- Start your broadcast on Douyin, enter your numeric room ID or `https://live.douyin.com/<number>` in **直播间**, then select **连接直播间**. By default, **直连消息流** connects from the local app without opening a browser or installing a separate chat reader. **等待首条互动** means no chat or gift has arrived yet. The console counts chat and gift events separately.
-- **Direct mode has not been verified in a real Douyin room.** It stops if Douyin requests a login or an additional signature, or denies the connection. To use the browser instead, select **网页读取** yourself, reconnect and keep its Edge/Chrome window open. This mode reads visible messages and gift notices with an identifiable sender; animation-only gifts can be missed.
+- Under **直播间**, enter a numeric room ID or a public room URL. Choose a mode and click **连接直播间**:
+  - **网页监控** (default) opens the room in a visible Edge or Chrome window. If Douyin asks you to sign in, do so in that window. You can also see whether the chat list has loaded.
+  - **后台监控** checks your Douyin sign-in first. A valid session opens the room in the background. If you need to sign in, ds-live opens an official Douyin window; stay in background mode. After signing in, click **我已登录，重新检查**. Once Settings shows **已确认登录**, click **开始后台监控**. If the room still denies access, monitoring stops and Settings shows the reason.
+- Both modes share ds-live’s dedicated browser profile. Web monitoring reads newly displayed interactions; background monitoring uses a browser running in headless mode with no visible window and reads new comments and gifts from the official page’s message connection. Opening a room is not evidence of incoming messages; check the counters in Settings. Disconnect before switching modes. Disconnecting or quitting closes the monitoring browser.
+- Chat and gifts are identified by their source, not by words in the message. Typing “送出玫瑰” is ordinary chat; likes, joins and system notices never enter the reply queue. Unidentified or animation-only gifts may be missed. Access refusals or additional verification stop reception.
 - Local test messages and simulated gifts are disabled until you disconnect. Chat replies play in order, with at most 20 messages queued; messages waiting longer than 90 seconds are skipped. Supported gifts take priority after the current reply finishes. Mentioning a gift in chat does not trigger a reaction.
 
 The console connects to chat; it does not start a broadcast or send a video stream to Douyin.

@@ -6,8 +6,8 @@ export const bundledWindows = process.platform === 'win32' && process.env.FISH_D
 // Files on disk are an installation check, not a successful model load.
 export function makeDesktopSetup({inventory, voice, changed}) {
   let revision = 0, state = {phase:'idle', error:'', retry:null};
-  function set(phase, error='', retry=null) {
-    state = {phase, error, retry}; changed();
+  function set(phase, error='', retry=null, info={}) {
+    state = {phase, error, retry, ...info}; changed();
   }
   async function activate(startup=false) {
     const rev = ++revision;
@@ -24,7 +24,7 @@ export function makeDesktopSetup({inventory, voice, changed}) {
       return;
     }
     if (startup) set('loading');
-    try{await voice.warm({retryAcceleration:!startup});if(rev===revision)set('ready');}
+    try{await voice.warm();if(rev===revision)set('ready');}
     catch{if(rev===revision)set('failed','温柔声库加载失败。','load');}
   }
   return {
@@ -34,11 +34,22 @@ export function makeDesktopSetup({inventory, voice, changed}) {
       if (line === 'FISH_SETUP START' && state.phase !== 'installing') {
         ++revision; set('installing');
       } else if (state.phase === 'installing') {
-        if (line === 'FISH_SETUP OK') void activate();
+        if (line === 'FISH_SETUP OK') {void activate();return;}
+        if (line === 'FISH_SETUP CANCELLED') {++revision;set('idle');return;}
+        // Only the native parent writes to this pipe. Keep the current failure
+        // visible after a toast disappears; never interpret log text as control.
+        if (line.startsWith('FISH_SETUP ERROR ')) {
+          let item;
+          try { item=JSON.parse(line.slice('FISH_SETUP ERROR '.length)); } catch {}
+          ++revision;
+          const error=typeof item?.message==='string'&&item.message.trim()?item.message.trim().slice(0,600):'声库安装进程发生错误。';
+          set('failed',error,'install',{installLog:item?.logged===true});
+          return;
+        }
         const failure={
           'FISH_SETUP FAILED':detail||'温柔声库安装未完成，可重新下载。',
           'FISH_SETUP FAILED VC':'缺少 Microsoft Visual C++ v14 x64 运行库。安装运行库后再点下载。',
-          'FISH_SETUP FAILED PYTHON':'应用内置的播音运行环境不完整。请重新运行大肥鱼安装包修复。'
+          'FISH_SETUP FAILED PYTHON':'应用内置的播音运行环境不完整。请重新运行 ds-live 安装包修复。'
         };
         if(Object.hasOwn(failure,line)){++revision;set('failed',failure[line],'install');}
       }

@@ -69,6 +69,6 @@ for(const [n,[title,digest]] of Object.entries(assets)){
 }
 await writeFile(join(actor,'CREDITS.txt'),'工位鲸鱼娘 / dsh-whale-girl-pet contributors (yanzwzz)\r\nhttps://github.com/yanzwzz/dsh-whale-girl-pet/tree/'+release+'\r\nThree animation excerpts; '+(hd?'locally upscaled to 1080px and cleaned.':'original 360px.')+' Stage posing and compositing have been adapted. See LICENSE.txt. No voice / LLM weights or optional Cubism runtime are redistributed here.\r\n');
 await copyFile(join(root,'packaging/windows/LICENSE-actor.txt'),join(actor,'LICENSE.txt'));
-const cmd=await readFile(join(root,'packaging/windows/install-models.cmd'),'utf8');
-await writeFile(join(service,'install-models.cmd'),cmd.replace(/\r?\n/g,'\r\n'));
+// Incremental staging may still contain the old shell-based installer.
+await rm(join(service,'install-models.cmd'),{force:true});
 console.log('Windows x64 service ready: pinned Node '+ver+', cloud replies, private voice runtime, '+(hd?'1080':'360')+'px actor.');

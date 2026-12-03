@@ -18,6 +18,7 @@ async function json(route, data) {
 }
 export const api = {
   connect: (url, mode) => json('connect', {url, mode}),
+  checkBackgroundLogin: url => json('background-login/check', {url}),
   disconnect: () => json('disconnect', {}),
   roomMemory: url => json('desktop-room', url === undefined ? undefined : {url}),
   trial: (user, text) => json('trial', {user, text}),
@@ -27,6 +28,10 @@ export const api = {
   listModels: data => json('model-settings/models', data),
   testModel: data => json('model-settings/test', data),
   resources: () => json('desktop-status'),
+  checkDevice: () => json('resources/check-device', {}),
+  voiceDevice: device => json('resources/voice-device', {device}),
+  nvidia: () => json('resources/nvidia', {}),
+  cancelNvidia: () => json('resources/nvidia/cancel', {}),
   installVoice: () => json('resources/install-voice', {}),
   retryLoad: () => json('desktop-resources/retry-load', {})
 };

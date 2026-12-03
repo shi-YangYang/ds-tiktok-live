@@ -47,11 +47,11 @@ function Studio(){
     {key:'resources',label:'资源中心',icon:<Layers/>,forceRender:inlineMonitor,
       children:<Resources live={live} go={setTab} active={tab==='resources'} monitor={inlineMonitor?<Monitor live={live}/>:null}/>}
   ];
-  useEffect(()=>{document.title='大肥鱼 · '+title;},[title]);
+  useEffect(()=>{document.title='ds-live · '+title;},[title]);
   return <div className={'shell '+(settingsView?'settings-view':'studio-view')}>
     <header className="mast">
       <div className="identity"><img src="/assets/feiyu-mark.png" alt="大肥鱼娘" width="48" height="48" draggable="false"/>
-        <div className="brand"><span>大肥鱼</span><h1>{title}</h1></div></div>
+        <div className="brand"><span>ds-live</span><h1>{title}</h1></div></div>
       <button className="readiness-link" type="button" aria-label={(live.ready?'已准备':'准备中')+'，查看资源中心'} title="查看资源中心" onClick={()=>setTab('resources')}>
         <AnimatedBadge size="sm" id="readiness" role="status" aria-live="polite"
         aria-label={'直播准备状态：'+(live.ready?'已准备':'准备中')} status={live.ready?'success':'loading'}>{live.ready?'已准备':'准备中'}</AnimatedBadge>

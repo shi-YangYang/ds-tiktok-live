@@ -4,6 +4,7 @@ import {AudioLines,Download,Folder,RefreshCw} from 'lucide-react';
 import {api} from '../services/api';
 import {desktopAction,nativeWindow,stageURL} from '../services/desktop';
 import {Panel} from './shared';
+import {ComputeResources,cudaBusy} from './ComputeResources';
 
 const labels={missing:'缺少',incomplete:'大小不符',unreadable:'不可读取',invalid:'不是文件'};
 const formatBytes=n=>n>=1024**3?(n/1024**3).toFixed(2)+' GiB':n>=1024**2?(n/1024**2).toFixed(1)+' MiB':Math.ceil(n/1024)+' KiB';
@@ -19,18 +20,17 @@ function VoiceResource({live}){
   const {inventory,inventoryError,online,busy,run,snapshot}=live, p=inventory?.voicePack, setup=snapshot?.setup||{}, voice=snapshot?.voice||{};
   const installing=setup.phase==='installing',loading=!installing&&(setup.phase==='loading'||voice.phase==='loading');
   const installed=inventory?.voiceInstalled, failed=setup.phase==='failed'||voice.phase==='error';
-  const state=!online?'未连接':installing?'正在下载':loading?'正在加载':!p?(inventoryError?'检查失败':'待检查'):installed===false?'待补齐':failed?'加载失败':voice.phase==='ready'?'已就绪':'待加载';
+  const state=!online?'未连接':installing?'正在下载':loading?'正在加载':failed?(setup.retry==='install'?'下载失败':'加载失败'):!p?(inventoryError?'检查失败':'待检查'):installed===false?'待补齐':voice.phase==='ready'?'已就绪':'待加载';
   const items=p?[
     ...p.parts.filter(x=>!x.ok).map(x=>({path:x.file,text:'未就绪',label:x.label})),
     ...p.issues.map(x=>({path:'feiyu-gentle/'+x.file,text:labels[x.status]||'需检查'}))
   ]:[];
   const mode=inventory?.installMode;
-  const device={mps:'Apple GPU（MPS）＋ CPU',cuda:'NVIDIA GPU（CUDA）',cpu:'CPU'}[voice.voice?.device];
-  const accel={preparing:'正在后台下载 NVIDIA 加速组件',unavailable:'NVIDIA 加速组件未就绪，可校验并修复',fallback:'GPU 本场不可用，已转 CPU'}[voice.acceleration];
   const canInstall=mode==='source'||(mode==='desktop'&&nativeWindow);
   const needInstall=!!p && (installed===false||failed);
   const canLoad=installed && !installing && !loading && (failed||voice.phase!=='ready');
   const alive=online&&!installing&&!loading;
+  const repairingActiveEnv=cudaBusy(voice.compute)&&p?.parts.some(x=>x.key==='environment'&&x.ok);
   const download=()=>{
     if(mode==='desktop')desktopAction('install');
     else void run('voice-install',()=>api.installVoice());
@@ -40,7 +40,6 @@ function VoiceResource({live}){
       <Status text={state} tone={state==='已就绪'?'success':failed||installed===false?'warning':'default'}/></div>
     {p&&<div className="file-count">模型文件 <strong>{p.present} / {p.total}</strong> 就位
       {p.parts.some(x=>!x.ok)&&<span> · {p.parts.filter(x=>!x.ok).length} 项运行组件未就绪</span>}</div>}
-    {online&&voice.phase==='ready'&&device&&<div className="file-count">合成设备 <strong>{device}</strong>{accel&&<span> · {accel}</span>}</div>}
     {installing&&p&&<div className="resource-progress">
       <Progress percent={p.bytes?Math.min(100,Math.floor(100*p.received/p.bytes)):0} showInfo={false} size="small" aria-label="模型文件下载进度"/>
       <span>模型文件 {formatBytes(p.received)} / {formatBytes(p.bytes)} · 运行组件另行安装</span>
@@ -52,15 +51,17 @@ function VoiceResource({live}){
       {canLoad&&<Button id="reload-voice" type="primary" icon={<RefreshCw/>} disabled={!alive||!!busy} loading={busy==='voice-load'}
         onClick={()=>void run('voice-load',()=>api.retryLoad())}>{failed?'重新加载':'加载声库'}</Button>}
       {(installing||needInstall||installed)&&!loading&&canInstall&&<Button id="prepare-assets" type={installed?'default':'primary'} icon={<Download/>}
-        disabled={!alive||!!busy} loading={installing||busy==='voice-install'} onClick={download}>
+        disabled={!alive||!!busy||repairingActiveEnv} loading={installing||busy==='voice-install'} onClick={download}>
         {installing?'下载中':installed?'校验并修复':p?.present?'补齐声库文件':'下载温柔声库'}</Button>}
+      {mode==='desktop'&&nativeWindow&&installing&&<Button onClick={()=>desktopAction('cancelDownload')}>取消下载</Button>}
+      {mode==='desktop'&&nativeWindow&&inventory?.logs?.install&&setup.installLog!==false&&<Button type="link" onClick={()=>desktopAction('installLog')}>查看安装日志</Button>}
     </div>
     {needInstall&&!canInstall&&mode&&<p className="resource-hint">{mode==='desktop'?'请在桌面的「直播设置 → 资源中心」下载声库。':'请使用源码安装命令 npm run setup:voice 补齐声库。'}</p>}
     <Detail items={items}/>
   </section>;
 }
 export function Resources({live,monitor,active,go}){
-  const {inventory,inventoryBusy,refresh,online,source,snapshot,visible}=live;
+  const {inventory,inventoryBusy,refresh,online,snapshot,visible}=live;
   const {message}=App.useApp();
   const installing=snapshot?.setup?.phase==='installing';
   useEffect(()=>{
@@ -73,18 +74,20 @@ export function Resources({live,monitor,active,go}){
     ready:'已连接',unconfigured:'未配置',configured:'待测试',error:'连接失败'
   }[brain.phase]||'待检查');
   return <Panel title="资源中心" action={<Button id="resources-refresh" size="small" disabled={!online} icon={<RefreshCw/>}
-    loading={inventoryBusy} onClick={()=>void refresh()}>重新检查</Button>}>
+    loading={inventoryBusy||live.busy==='resource-check'} onClick={()=>void live.run('resource-check',()=>Promise.all([refresh(),api.checkDevice()]))}>重新检查</Button>}>
     <VoiceResource live={live}/>
+    <ComputeResources live={live}/>
     <section className="resource-section" aria-labelledby="other-resources"><h3 id="other-resources">其他资源</h3>
       <dl className="resource-list">
         <Row label="云端回复模型"><span>{model}</span><Button type="link" size="small" onClick={()=>go('model')}>配置模型</Button></Row>
         <Row label="工位角色"><span data-res="actor">{!inventory?'待检查':inventory.actor?'已就绪':'缺少角色文件，请修复安装或恢复源码素材'}</span></Row>
-        {source==='web'&&<Row label="网页读取浏览器"><span data-res="browser">{!inventory?'待检查':inventory.browser?'已找到':'未找到 Edge 或 Chrome，可切回直连'}</span></Row>}
+        <Row label="直播间浏览器"><span data-res="browser">{!inventory?'待检查':inventory.browser?'已找到':'未找到 Edge 或 Chrome'}</span></Row>
       </dl>
     </section>
     {inventory?.runtime&&<div className="resource-location"><h3><Folder/>数据目录</h3>
       <Typography.Text code id="data-dir" copyable={{text:inventory.runtime,tooltips:['复制目录','已复制'],onCopy:()=>message.success('已复制数据目录。')}}>{inventory.runtime}</Typography.Text>
-      {snapshot?.setup?.phase==='failed'&&<span className="resource-hint">安装日志：voice-install.log　加载日志：gentle-worker.log</span>}
+      {snapshot?.setup?.phase==='failed'&&snapshot.setup.retry==='load'&&inventory.logs?.load&&<span className="resource-hint">加载日志：gentle-worker.log</span>}
+      {snapshot?.setup?.phase==='failed'&&snapshot.setup.retry==='install'&&inventory.logs?.install&&snapshot.setup.installLog!==false&&!(inventory.installMode==='desktop'&&nativeWindow)&&<span className="resource-hint">安装日志：voice-install.log</span>}
     </div>}
     {nativeWindow&&visible&&<section className="resource-section"><h3>舞台尺寸</h3><div className="actions">
       <Button size="small" id="fit-stage" onClick={()=>desktopAction('fit')}>适应屏幕</Button>

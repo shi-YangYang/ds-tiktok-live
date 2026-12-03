@@ -11,6 +11,13 @@ assert.equal(ctl.state.phase,'idle');
 assert(!ctl.retryLoad());ctl.signal('FISH_SETUP OK');assert.equal(voiceLoads,0);
 ctl.signal('FISH_SETUP START');ctl.signal('FISH_SETUP FAILED');
 assert.equal(ctl.state.retry,'install');assert(!ctl.retryLoad());
+for(const [message,logged] of [['内置 Python 启动失败：拒绝访问。',true],['安装日志写入失败，请检查数据目录。',false]]){
+  ctl.signal('FISH_SETUP START');
+  ctl.signal('FISH_SETUP ERROR '+JSON.stringify({message,logged}));
+  assert.deepEqual(ctl.state,{phase:'failed',error:message,retry:'install',installLog:logged});
+}
+ctl.signal('FISH_SETUP START');ctl.signal('FISH_SETUP CANCELLED');
+assert.deepEqual(ctl.state,{phase:'idle',error:'',retry:null});assert.equal(voiceLoads,0);
 ctl.signal('FISH_SETUP START');files.voiceInstalled=true;
 ctl.signal('FISH_SETUP OK');await tick();
 assert.equal(ctl.state.phase,'loading');

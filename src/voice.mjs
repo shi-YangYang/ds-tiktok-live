@@ -1,6 +1,6 @@
 import { spawn, execFile } from 'node:child_process';
 import { voiceSession } from './voice-session.mjs';
-import { createWriteStream, existsSync, readFileSync, realpathSync } from 'node:fs';
+import { createWriteStream, existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -35,7 +35,7 @@ export function voiceEnvReady(base,runtime){
 const failure=(message,deviceFailure=false)=>Object.assign(Error(message),{deviceFailure});
 const options=(base,runtime,forced=false)=>({cwd:base,windowsHide:true,
   env:{...process.env,...(bundled?{PYTHONHOME:'',PYTHONPATH:'',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'}:{}),
-    ...(forced?{FISH_VOICE_DEVICE:'cpu'}:{}),FISH_RUNTIME:runtime,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8'}});
+    FISH_VOICE_DEVICE:forced?'cpu':'auto',FISH_RUNTIME:runtime,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8'}});
 function startWorker(base,runtime,forced,lost){
   if(bundled&&!voiceEnvReady(base,runtime))throw Error('语音模型未安装。');
   const p=spawn(voicePython(runtime),['-u',join(base,'scripts/gentle_worker.py')],{...options(base,runtime,forced),stdio:['pipe','pipe','pipe']});
@@ -82,16 +82,65 @@ function startWorker(base,runtime,forced,lost){
   });
   return w;
 }
-function prepareCUDA(base,runtime,flavor){
-  if(!['cu126','cu128'].includes(flavor))throw Error('CUDA 运行组件不匹配');
-  const p=spawn(voicePython(runtime),[join(base,'scripts/gentle_cuda.py'),flavor],{...options(base,runtime),stdio:'ignore'});
-  const done=new Promise(ok=>{p.once('error',()=>ok(false));p.once('close',code=>ok(code===0));});
-  return {done,stop(){if(p.pid&&p.exitCode===null&&p.signalCode===null){
-    execFile('taskkill.exe',['/PID',String(p.pid),'/T','/F'],{windowsHide:true},()=>{});
-  }}};
+function acceleratorPaths(base,runtime,baseInstalling=false){
+  const baseReady=!baseInstalling&&voiceEnvReady(base,runtime);
+  return {baseReady,python:baseReady?voicePython(runtime):bundled?join(base,'python','python.exe'):null};
 }
-export function makeGentleVoice(base,runtime,changed){
-  return voiceSession({changed,cpuOnly:process.env.FISH_VOICE_DEVICE==='cpu',
+function probeCUDA(base,runtime,baseInstalling){
+  const {baseReady,python}=acceleratorPaths(base,runtime,baseInstalling);
+  if(!python||!existsSync(python))return Promise.resolve({baseReady:false,detail:'请先准备播音运行环境。'});
+  return new Promise((ok,no)=>execFile(python,['-I',join(base,'scripts/gentle_cuda.py'),'status'],{
+    ...options(base,runtime),encoding:'utf8',timeout:15000,maxBuffer:16384},(e,stdout)=>{
+      if(e)return no(e);
+      try{ok({...JSON.parse(stdout),baseReady});}catch(err){no(err);}
+    }));
+}
+function prepareCUDA(base,runtime,flavor,mode,report,baseInstalling){
+  if(!['cu126','cu128'].includes(flavor)||!['prepare','download-only','install-only'].includes(mode))throw Error('CUDA 运行组件不匹配。');
+  if(baseInstalling&&mode==='prepare')mode='download-only';
+  const {baseReady,python}=acceleratorPaths(base,runtime,baseInstalling);
+  if(!python||(!baseReady&&mode!=='download-only'))throw Error('播音运行环境未就绪。');
+  const p=spawn(python,['-I','-u',join(base,'scripts/gentle_cuda.py'),mode,flavor],{
+    ...options(base,runtime),stdio:['ignore','pipe','pipe']});
+  const log=createWriteStream(join(runtime,'nvidia-install.log'),{flags:'a'});
+  log.on('error',()=>{p.stderr.unpipe(log);p.stderr.resume();});p.stderr.pipe(log);
+  let result,detail;
+  createInterface({input:p.stdout}).on('line',line=>{
+    if(line.length>2048)return;
+    let event;try{event=JSON.parse(line);}catch{return;}
+    if(event.result)result=event.result;
+    else if(typeof event.error==='string')detail=event.error.slice(0,240);
+    else report(event);
+  });
+  const done=new Promise((resolve,reject)=>{
+    p.once('error',()=>reject(Error('NVIDIA 组件工具启动失败。')));
+    p.once('close',code=>{if(!log.writableEnded)log.end();
+      if(code===0&&['downloaded','ready'].includes(result))resolve(result);
+      else reject(Error(detail||'NVIDIA 组件任务中止，请重试。'));});
+  });
+  return {done,stop(){
+    if(!p.pid||p.exitCode!==null||p.signalCode!==null)return;
+    const system=process.env.SystemRoot;
+    if(system)execFile(join(system,'System32','taskkill.exe'),['/PID',String(p.pid),'/T','/F'],{windowsHide:true,timeout:5000},e=>{if(e&&p.exitCode===null)p.kill();});
+    else p.kill();
+  }};
+}
+export function deviceSettings(runtime,platform=process.platform){
+  const file=join(runtime,'voice-device.json');
+  let preference=platform==='win32'?'cpu':'gpu';
+  try{const p=JSON.parse(readFileSync(file,'utf8')).preference;if(['cpu','gpu'].includes(p))preference=p;}catch{}
+  return {preference,persist(device){
+    if(!['cpu','gpu'].includes(device))throw Error('推理设备无效。');
+    const pending=file+'.'+randomUUID()+'.tmp';
+    try{writeFileSync(pending,JSON.stringify({preference:device})+'\n',{mode:0o600});renameSync(pending,file);}
+    catch{throw Error('未能保存推理设备，请检查数据目录的写入权限。');}
+    finally{rmSync(pending,{force:true});}
+  }};
+}
+export function makeGentleVoice(base,runtime,changed,baseInstalling=()=>false){
+  const windows=process.platform==='win32';
+  return voiceSession({changed,cpuOnly:process.env.FISH_VOICE_DEVICE==='cpu',...deviceSettings(runtime),
     open:(forced,lost)=>startWorker(base,runtime,forced,lost),
-    prepare:process.platform==='win32'?flavor=>prepareCUDA(base,runtime,flavor):null});
+    probeCUDA:windows?()=>probeCUDA(base,runtime,baseInstalling()):null,
+    prepareCUDA:windows?(flavor,mode,report)=>prepareCUDA(base,runtime,flavor,mode,report,baseInstalling()):null});
 }

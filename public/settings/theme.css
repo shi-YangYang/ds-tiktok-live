@@ -69,6 +69,7 @@ body{position:fixed;inset:0}
 .issue-list li>span{color:var(--gold);font-size:12px}.issue-list li>b{font-size:12px}.issue-list code{font-size:11px;color:#c0d0d8;word-break:break-word}
 .resource-section,.resource-location{border-top:1px solid var(--edge);margin-top:20px;padding-top:15px}
 .resource-section h3,.resource-location h3{margin-bottom:9px}
+.resource-section .resource-heading h3{margin:0}.device-choice{margin-top:9px}.byte-indeterminate{display:block;width:100%;height:8px;margin:6px 0;accent-color:var(--mint)}
 .resource-location .ant-typography{overflow-wrap:anywhere;word-break:break-word}
 .resource-location .ant-typography code{white-space:normal}
 .resource-row dd{display:flex;align-items:center;gap:6px}.resource-row .ant-btn-link{height:auto;padding:0 2px}

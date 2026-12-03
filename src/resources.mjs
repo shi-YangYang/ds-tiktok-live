@@ -1,6 +1,6 @@
 // Inventory only the packaged manifest and known engine entry points. A size
 // match means “file present”, not checksum verification or a running voice.
-import {stat,readdir} from 'node:fs/promises';
+import {stat,lstat,readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {voiceEnvReady} from './voice.mjs';
 
@@ -42,6 +42,8 @@ export async function resourceInventory({base,runtime,weights,actorFiles,browser
   const voicePack={total:rows.length,present:rows.length-issues.length,bytes:rows.reduce((a,r)=>a+r.bytes,0),
     received:rows.reduce((a,r)=>a+r.received,0),issues,parts};
   const actor=(await Promise.all(actorFiles.map(f=>inspect(f)))).every(s=>s==='present');
+  const isLog=file=>lstat(join(runtime,file)).then(s=>s.isFile(),()=>false);
+  const [install,load]=await Promise.all(['voice-install.log','gentle-worker.log'].map(isLog));
   return {desktop,runtime,installMode,actor,browser:!!browserPath&&await inspect(browserPath)==='present',
-    voiceInstalled:!issues.length&&parts.every(p=>p.ok),voicePack};
+    voiceInstalled:!issues.length&&parts.every(p=>p.ok),voicePack,logs:{install,load}};
 }

@@ -3,12 +3,12 @@ import { App } from 'antd';
 import { api } from './api.js';
 import { watchStage } from './desktop.js';
 
-export const roomOccupied = phase => ['opening','waiting','watching','reconnecting'].includes(phase);
+export const roomOccupied = phase => ['opening','waiting','no_list','watching','login_required','login_ready'].includes(phase);
 
 export function useLiveSettings() {
   const { message } = App.useApp();
   const [snapshot, setSnapshot] = useState(null), [online, setOnline] = useState(false);
-  const [source, setSource] = useState('direct'), [busy, setBusy] = useState('');
+  const [source, setSource] = useState('web'), [busy, setBusy] = useState('');
   const [visible, setVisible] = useState(null), [inventory, setInventory] = useState(null);
   const [inventoryBusy, setInventoryBusy] = useState(false), [inventoryError,setInventoryError]=useState(false);
   const working = useRef(''), revision = useRef(0), alive = useRef(true), setupPhase = useRef(null), voiceRequested = useRef(false);
@@ -42,17 +42,17 @@ export function useLiveSettings() {
       if (!next?.room || !next.voice || !next.brain) return;
       setSnapshot(next); setOnline(true);
       if (disconnected) { message.destroy('offline'); disconnected = false; }
-      if (roomOccupied(next.room.phase) && ['direct','web'].includes(next.room.mode)) setSource(next.room.mode);
+      if (roomOccupied(next.room.phase) && ['web','background'].includes(next.room.mode)) setSource(next.room.mode);
       const phase = next.setup?.phase, before = setupPhase.current;
       if (before !== phase) {
         setupPhase.current = phase;
-        if (before && ['failed','ready'].includes(phase)) void refresh();
+        if (before && (['failed','ready'].includes(phase)||(before==='installing'&&phase==='idle'))) void refresh();
         if (phase === 'installing') {
           voiceRequested.current = true;
         }
         if (phase === 'ready' && voiceRequested.current) message.success({key:'voice-setup',content:'温柔声库已就绪。'});
         if (phase === 'failed') message.error({key:'voice-setup',content:next.setup.error || '温柔声库未就绪，请重试。'});
-        if (phase === 'ready' || phase === 'failed') voiceRequested.current = false;
+        if (phase === 'ready' || phase === 'failed' || phase === 'idle') voiceRequested.current = false;
       }
       const problem = next.problem || (next.room.phase === 'error' && next.room.detail) || '';
       if (problem && problem !== issue) message.error({key:'live-error',content:problem});
@@ -79,7 +79,7 @@ export function useLiveSettings() {
     finally { working.current = ''; if (alive.current) setBusy(''); }
   }
   const voice = snapshot?.voice, brain = snapshot?.brain;
-  const ready = !!(online && inventory?.actor && inventory?.voiceInstalled && (source!=='web'||inventory.browser)
+  const ready = !!(online && inventory?.actor && inventory?.voiceInstalled && inventory.browser
     && !['installing','loading','failed'].includes(snapshot?.setup?.phase) && voice?.phase === 'ready' && brain?.phase === 'ready');
   const canTrial = !!(online && snapshot?.room.phase === 'local' && voice?.phase === 'ready' &&
     (brain?.configured || brain?.provider === 'development-preview'));

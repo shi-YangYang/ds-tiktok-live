@@ -59,7 +59,7 @@ def main():
   voice.add_zero_shot_spk(normalized,str(ref),speaker)
  from gentle_audio import clean_utterance
  meta={'engine':'FeiyuVoice-CosyVoice3','style':'gentle','candidate':'C3','reference':'gentle_N10.wav','referenceSha256':g['reference_sha256'],'checkpointSha256':g['llm_sha256'],'release':package['version'],'backend':backend,'device':device,'sampleRate':voice.sample_rate}
- event({'event':'ready','voice':meta,'prepareCUDA':flavor if device=='cpu' and not torch.version.cuda else None})
+ event({'event':'ready','voice':meta,'gpuCapable':device!='cpu' or (sys.platform=='darwin' and torch.backends.mps.is_available())})
  for line in sys.stdin:
   req={}
   try:

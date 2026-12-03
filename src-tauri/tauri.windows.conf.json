@@ -3,7 +3,7 @@
     "resources": { "resources/service/": "service/" },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
-      "nsis": { "installerIcon": "icons/icon.ico", "uninstallerIcon": "icons/icon.ico", "installMode": "currentUser", "languages": ["SimpChinese", "English"] }
+      "nsis": { "installerHooks": "windows/rename.nsh", "installerIcon": "icons/icon.ico", "uninstallerIcon": "icons/icon.ico", "installMode": "currentUser", "languages": ["SimpChinese", "English"] }
     }
   }
 }

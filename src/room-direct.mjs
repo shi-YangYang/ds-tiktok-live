@@ -3,7 +3,7 @@ import {decodeFrame, heartbeatFrame} from './room-frames.mjs';
 
 const fresh = () => ({phase:'local',url:'',received:0,giftReceived:0,detail:'本机试播'});
 const messages = {
-  OFFLINE:'直播间未开播或已经下播。', DENIED:'平台拒绝直连或需要额外验证，可手动选择网页读取。',
+  OFFLINE:'直播间未开播或已经下播。', DENIED:'平台拒绝直连或需要额外验证，已停止连接。',
   NO_STREAM:'直播间未提供可用的消息流地址。', NETWORK:'消息连接中断，请稍后重新连接。',
   PROTOCOL:'直播消息格式不受支持。', TLS:'消息连接的安全校验失败。', LOCAL:'处理直播消息时出错。'
 };

@@ -1,6 +1,6 @@
 """Install an isolated native Python runtime for the local Gentle C3 worker."""
 from pathlib import Path
-import concurrent.futures, hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile
+import concurrent.futures, hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, traceback
 from gentle_assets import main as weights
 ROOT=Path(__file__).resolve().parents[1]; R=Path(os.environ.get('FISH_RUNTIME') or ROOT/'.runtime'); R.mkdir(parents=True,exist_ok=True)
 DESKTOP=os.name=='nt' and os.environ.get('FISH_DESKTOP')=='1'
@@ -62,7 +62,27 @@ def dependencies():
   pending.write_text(json.dumps(signature),encoding='utf-8')
   os.replace(pending,stamp)
 if __name__=='__main__':
+ if DESKTOP:
+  try:
+   import ensurepip, sysconfig, venv
+   if sysconfig.get_platform()!='win-amd64' or Path(sys.executable).resolve()!=(ROOT/'python/python.exe').resolve():
+    raise RuntimeError('需要安装包自带的 Windows x64 Python')
+  except Exception:
+   traceback.print_exc();sys.exit(22)
+ # Tag the failing stage rather than collapsing curl, pip and model checks into exit 1.
+ stages=[('语音引擎',sources,31),('播音运行组件',dependencies,32),('声库文件',weights,33)]
+ code=0
  with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-  jobs=[pool.submit(fn) for fn in [sources,dependencies,weights]]
-  for j in jobs:j.result()
+  jobs={}
+  for label,fn,status in stages:
+   print(f'[{label}] 开始',flush=True)
+   jobs[pool.submit(fn)]=(label,status)
+  for job in concurrent.futures.as_completed(jobs):
+   label,status=jobs[job]
+   try:job.result()
+   except (Exception,SystemExit):
+    print(f'[{label}] 失败',file=sys.stderr,flush=True);traceback.print_exc()
+    code=code or status
+   else:print(f'[{label}] 完成',flush=True)
+ if code:sys.exit(code)
  print('语音模型和运行组件已安装。')
