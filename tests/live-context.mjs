@@ -36,5 +36,16 @@ try{
   const dir=join(root,'live-context',readdirSync(join(root,'live-context'))[0]);
   const lines=readFileSync(join(dir,'events.jsonl'),'utf8').trimEnd().split('\n').map(s=>JSON.parse(s));
   assert.equal(lines.length,28);assert.equal(lines[0].username,user);assert.equal(lines[1].replyTo,lines[0].id);
+  const program={id:'program-1',text:'海底找虫记',program:{topic:'海底找虫记',step:1}};
+  const preparation=ctx.forProgram(program,['刚才那句']);
+  assert.equal(preparation.current.type,'program');
+  assert.deepEqual(preparation.recent,['刚才那句']);
+  assert.equal(readFileSync(join(dir,'events.jsonl'),'utf8').trimEnd().split('\n').length,28,'Preparing content must not write a fake viewer');
+  ctx.programSpoken(program,'虚构工位里的小闹钟今天迟到了一分钟。');
+  const next=ctx.forProgram({...program,id:'program-2'});
+  assert(next.history.some(e=>e.type==='program'&&e.username==='大肥鱼'));
+  assert(next.history.some(e=>e.type==='reply'&&e.content.includes('小闹钟')));
+  assert(replyMessages(preparation)[0].content.includes('不是回答观众'));
+  console.log('PASS: autonomous preparation is not persisted; completed host speech has an explicit program type.');
   console.log('PASS: bounded room + nickname lookup, JSONL byte offsets, gift overtaking, attributed replies and tsundere rehearsal.');
 }finally{ctx.close();rmSync(root,{force:true,recursive:true});}

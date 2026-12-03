@@ -1,12 +1,33 @@
 import {createArt,giftActionLabels} from './art.js';
 const canvas=document.querySelector('#scene'), draw=createArt(canvas,document.querySelector('#hostIdentity').textContent), button=document.querySelector('#unlock');
 const stageArgs=new URLSearchParams(location.search), monitor=stageArgs.has('monitor');
+const stageClient=monitor?'':crypto.randomUUID();
+let stageConnected=false;
+function reportAudioReady(event={}){
+  if(monitor||!stageConnected)return;
+  void fetch('/api/stage-audio',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({client:stageClient,ready:ac.state==='running'&&!canvas.dataset.audioError,...event})}).catch(()=>{});
+}
 const ac=new AudioContext(), analyser=ac.createAnalyser(), master=ac.createGain();
 analyser.fftSize=512;master.gain.value=monitor?0:1;analyser.connect(master);master.connect(ac.destination);
 let tap; export function programAudio(){ if(!tap){tap=ac.createMediaStreamDestination();analyser.connect(tap);}return tap.stream.getAudioTracks()[0].clone();}
 const samples=new Uint8Array(analyser.fftSize);
 let state={room:{phase:'local'}}, token=null, src=null, pcm=null, playingID=null, envelope=0, lastFrame=-Infinity, lastAria='';
 let cues=[],audioZero=0,announced=null;
+let audioRecoveryTimer=null,audioErrorVersion=0;
+function clearAudioError(){
+  clearTimeout(audioRecoveryTimer);audioRecoveryTimer=null;audioErrorVersion++;
+  canvas.dataset.audioError='';
+}
+function audioFailed(turn,error){
+  clearAudioError();const version=audioErrorVersion;
+  canvas.dataset.audioError=String(error.message||error);reportAudioReady({turnId:turn.id,event:'error'});
+  // Release the gate for the next segment, never replay this failed/expired turn.
+  audioRecoveryTimer=setTimeout(()=>{
+    if(version!==audioErrorVersion)return;
+    audioRecoveryTimer=null;canvas.dataset.audioError='';afford();reportAudioReady();
+  },10000);
+}
 // Build the caption clock once from the already decoded, complete WAV. Its
 // silent lead-in and pauses do not spend characters. This is not streaming TTS.
 const graphemes=new Intl.Segmenter('zh',{granularity:'grapheme'});
@@ -35,14 +56,15 @@ function captionAt(cues,seconds){
 }
 function afford(){button.hidden=monitor||ac.state==='running';}
 button.onclick=async()=>{await ac.resume();afford();if(state.turn)start(state.turn);};
-ac.onstatechange=()=>{afford();if(ac.state==='running'&&state.turn)start(state.turn);};
+ac.onstatechange=()=>{afford();reportAudioReady();if(ac.state==='running'&&state.turn)start(state.turn);};
 if(!monitor){ac.resume().catch(()=>{});setTimeout(afford,350);}
 function releaseVoice(node){
+  clearTimeout(node.startTimer);
   node.source.onended=null;node.source.disconnect();node.level.disconnect();
 }
 function stop(){
   if(src){
-    const node=src;src=null;const now=ac.currentTime,g=node.level.gain;
+    const node=src;src=null;clearTimeout(node.startTimer);const now=ac.currentTime,g=node.level.gain;
     // Reset / reconnect can arrive in the middle of a non-zero sample.
     // Leave the nodes connected until the short release actually plays.
     if(ac.state==='running'){
@@ -60,8 +82,17 @@ function start(turn){
   const at=ac.currentTime+Math.max(0,when),end=at+pcm.duration-offset,edge=Math.min(.007,(end-at)/3);
   level.gain.setValueAtTime(0,at);level.gain.linearRampToValueAtTime(1,at+edge);
   level.gain.setValueAtTime(1,end-edge);level.gain.linearRampToValueAtTime(0,end);
-  source.onended=()=>{if(src===node){playingID=null;src=null;canvas.dataset.playing='';}releaseVoice(node);};
-  audioZero=at-offset;source.start(at,offset);
+  function reportStarted(){
+    clearTimeout(node.startTimer);
+    if(src!==node||node.started)return;
+    const remaining=at-ac.currentTime;
+    if(ac.state!=='running'||remaining>0){
+      node.startTimer=setTimeout(reportStarted,ac.state==='running'?Math.max(1,Math.ceil(remaining*1000)):100);return;
+    }
+    node.started=true;reportAudioReady({turnId:turn.id,event:'started'});
+  }
+  source.onended=()=>{if(src===node){reportStarted();playingID=null;src=null;canvas.dataset.playing='';reportAudioReady({turnId:turn.id,event:'ended'});}releaseVoice(node);};
+  audioZero=at-offset;source.start(at,offset);reportStarted();
 }
 const waitNode=document.querySelector('#waitingList'), statusNode=document.querySelector('#currentStatus');
 const guideNode=document.querySelector('#giftGuide');
@@ -94,12 +125,17 @@ async function receive(s){
   const turn=s.turn;
   if(!turn){if(token){stop();token=null;pcm=null;cues=[];}return;}
   if(token===turn.id){start(turn);return;}
-  stop();token=turn.id;pcm=null;cues=[];canvas.dataset.audioError='';
+  stop();token=turn.id;pcm=null;cues=[];clearAudioError();
   try{const r=await fetch(turn.audio);if(!r.ok)throw Error('音频已过期');const buffer=await ac.decodeAudioData(await r.arrayBuffer());
     if(token!==turn.id)return;pcm=buffer;cues=captionTrack(turn.answer,buffer);start(turn);
-  }catch(e){if(token===turn.id){canvas.dataset.audioError=String(e.message);if(!monitor){button.textContent='重新连接播音';button.hidden=false;button.onclick=()=>location.reload();}}}
+  }catch(e){if(token===turn.id)audioFailed(turn,e);}
 }
-const sse=new EventSource('/events?stage=1');sse.onmessage=e=>{void receive(JSON.parse(e.data));};sse.onerror=()=>syncWaiting([]);
+const sse=new EventSource('/events?stage=1'+(monitor?'':'&audible=1&client='+encodeURIComponent(stageClient)));
+sse.onopen=()=>{stageConnected=true;reportAudioReady();};
+sse.onmessage=e=>{void receive(JSON.parse(e.data));};
+sse.onerror=()=>{stageConnected=false;syncWaiting([]);};
+const readyPing=setInterval(reportAudioReady,5000);
+window.addEventListener('pagehide',()=>{clearInterval(readyPing);clearAudioError();stageConnected=false;sse.close();},{once:true});
 function sampleAmp(turn,now){
   if(!turn||!pcm||now<turn.startAt||now>=turn.startAt+turn.duration)return 0;
   let rms=0;
@@ -122,8 +158,8 @@ function frame(ts){
   // A completed exchange lingers briefly; it isn't a permanent overlay on the game.
   const age=display?now-(display.startAt+display.duration):Infinity;
   const chatOpacity=working||turn?1:Math.max(0,Math.min(1,(8500-age)/650));
-  const isGift=(working||display)?.kind==='gift';
-  const currentStatus=working?'【思考中】':inTime?(isGift?'【答谢中】':'【回答中】'):display&&chatOpacity>0?(isGift?'【已答谢】':'【已回答】'):'';
+  const isGift=(working||display)?.kind==='gift',isProgram=(working||display)?.kind==='program';
+  const currentStatus=isProgram&&(working||inTime||display&&chatOpacity>0)?'【聊一聊】':working?'【思考中】':inTime?(isGift?'【答谢中】':'【回答中】'):display&&chatOpacity>0?(isGift?'【已答谢】':'【已回答】'):'';
   const giftAct=inTime&&turn.kind==='gift'?{action:turn.action,user:turn.user,gift:turn.gift,startedAt:turn.startAt,endsAt:turn.startAt+turn.duration}:null;
   const view={display,speaking,working,caption,shift:state.shift,chatOpacity,waiting,currentStatus,giftAct,giftGuide};
   if(statusNode.textContent!==currentStatus)statusNode.textContent=currentStatus;

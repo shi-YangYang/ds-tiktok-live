@@ -16,6 +16,7 @@ import { makeShift } from './src/shift.mjs';
 import { makeGiftQueue,giftDescription } from './src/gift-queue.mjs';
 import { makeGiftRules } from './src/gift-rules.mjs';
 import { makeCommentQueue } from './src/comment-queue.mjs';
+import { makeAutonomy } from './src/autonomy.mjs';
 import { resourceInventory } from './src/resources.mjs';
 import {makeDirectLogin} from './src/direct-login.mjs';
 import {monitorProfile} from './src/monitor-profile.mjs';
@@ -48,10 +49,51 @@ const installMode=bundledWindows?'desktop':sourceEntry||!desktop?'source':'manua
 const downloader=installMode==='source'?makeSourceVoiceInstall(base,runtime,(line,detail)=>setup.signal(line,detail)):null;
 const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
 const listeners=new Set(), audio=new Map(), queue=makeCommentQueue(), gifts=makeGiftQueue();
-const rules=makeGiftRules();
+const rules=makeGiftRules(), autonomy=makeAutonomy({file:join(runtime,'autonomy-settings.json')});
+const audioClients=new Map(),recentSpoken=[];
+let programController=null,programPlayback=null,voiceWasReady=false,voiceRecovering=false,voiceRetryAt=0,voiceRetries=0;
 let active=null,last=null,working=null,busy=false,problem='',epoch=0,context;
 let shuttingDown=false;
-const counts={answered:0,failed:0,giftAnswered:0,giftFailed:0};
+const counts={answered:0,failed:0,giftAnswered:0,giftFailed:0,programAnswered:0,programFailed:0};
+function audibleStage(){return [...audioClients.values()].some(c=>c.ready&&Date.now()-c.at<15000);}
+function programSourceReady(){
+  return room.state.phase==='local'?autonomy.settings().rehearsal:['watching','waiting'].includes(room.state.phase);
+}
+function programGate(){
+  if(shuttingDown||!autonomy.settings().enabled)return '已关闭';
+  if(!programSourceReady())return room.state.phase==='local'?'本机试播未开启':'等待直播间连接';
+  if(!audibleStage())return '等待有声舞台开启播音';
+  if(!brain.state.configured)return '请先配置云端回复模型';
+  if(voiceRecovering)return '正在恢复声线';
+  if(voice.state.phase!=='ready')return voiceRetryAt>Date.now()?'等待声线重试':'等待温柔声线就绪';
+  return '';
+}
+function autonomyState(){
+  const a=autonomy.state,reason=programGate();
+  const preparing=working?.kind==='program',playing=active?.kind==='program';
+  const phase=playing?'playing':preparing?'preparing':reason?'paused':a.retryAt>Date.now()?'backoff':busy?'replying':'waiting';
+  const label={playing:'正在聊一聊',preparing:'正在准备话题',paused:reason,backoff:'稍后自动重试',replying:'优先回复观众',waiting:'等待下一段'}[phase];
+  return {...a,phase,label,detail:phase==='backoff'?'本段未播出，稍后重试。':reason||''};
+}
+function cancelUnplayedProgram(force=false){
+  if(!programController)return;
+  // Once speech has started, real arrivals wait for its natural end. Room
+  // reset or loss of the last audible stage can still discard that stage turn.
+  if(!force&&active?.kind==='program'&&Date.now()>=active.startAt)return;
+  programController.abort();
+  if(active?.kind==='program'){audio.delete(active.id);active=null;programPlayback=null;broadcast();}
+}
+function rememberSpeech(answer){recentSpoken.push(answer);if(recentSpoken.length>24)recentSpoken.shift();}
+async function recoverVoice(){
+  if(voice.state.phase==='ready'){voiceWasReady=true;voiceRetries=0;voiceRetryAt=0;return;}
+  if(!voiceWasReady||voiceRecovering||voice.state.phase!=='error'||Date.now()<voiceRetryAt||busy||
+    !autonomy.settings().enabled||!programSourceReady()||!audibleStage()||shuttingDown)return;
+  voiceRecovering=true;broadcast();
+  try{await voice.warm();voiceRetries=0;voiceRetryAt=0;}
+  catch{voiceRetryAt=Date.now()+Math.min(300000,30000*2**Math.min(voiceRetries++,4));}
+  finally{voiceRecovering=false;broadcast();}
+}
+
 function shiftState(){return shift.update(stages.size>0 && !working && !active);}
 function state(){
   const waiting=queue.waiting(),desk=shiftState();
@@ -60,12 +102,13 @@ function state(){
     line:slot.line,action:slot.action,phase:working||Date.now()<active.startAt?'preparing':'playing'}:null;
   const guide=rules.list().map(({gift,action})=>({gift,action}));
   return {setup:setup.state,shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:replies.state(room.state.phase),voice:voice.state,
-    counts:{...counts,accepted:queue.accepted,skipped:queue.skipped},pending:waiting.length,waiting,working,turn:active,last,problem};
+    autonomy:autonomyState(),counts:{...counts,accepted:queue.accepted,skipped:queue.skipped,repeated:queue.repeated},pending:waiting.length,waiting,working,turn:active,last,problem};
 }
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
 // A single DOM reader owns the browser and serializes profile handoff between modes.
 const room=makeRoom(runtime,()=>{
   if(['error','closed'].includes(room.state.phase))gifts.clear();
+  if(!programSourceReady())cancelUnplayedProgram(true);
   broadcast();
 },enqueue,receiveGift,{backgroundLogin:makeDirectLogin(runtime,{profileFor:monitorProfile})});
 const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()].slice(0,n).join('');
@@ -75,6 +118,7 @@ function enqueue(raw){
   if(shuttingDown)return {accepted:false,reason:'closed',id};
   const contextId=context.incoming({type:'chat',id,username:user,content:text});
   if(contextId===null||!queue.add({source:raw.source,room:raw.room,id,user,text,contextId}))return {accepted:false,reason:'duplicate',id};
+  cancelUnplayedProgram();
   // An idle worker claims the head synchronously before publishing the first snapshot.
   if(busy)broadcast();else void run();
   return {accepted:true,id};
@@ -87,35 +131,71 @@ function receiveGift(raw){
   const contextId=context.incoming({type:'gift',id,username:user,content:text,gift,count});
   if(contextId===null)return {accepted:false,reason:'duplicate',id};
   const receipt=gifts.add({source:raw.source,room:raw.room,id,user,gift,count,contextId},rules.match(gift));
-  if(receipt.accepted){if(busy)broadcast();else void run();}
+  if(receipt.accepted){cancelUnplayedProgram();if(busy)broadcast();else void run();}
   return receipt;
 }
-function reset(){epoch++;gifts.clear();queue.clear();audio.clear();active=null;last=null;working=null;problem='';context.reset();broadcast();}
-async function run(){
+function reset(){
+  epoch++;cancelUnplayedProgram();autonomy.reset();recentSpoken.length=0;programPlayback=null;
+  gifts.clear();queue.clear();audio.clear();active=null;last=null;working=null;problem='';context.reset();broadcast();
+}
+async function run(program){
   if(busy)return;busy=true;
   try {
-    // Re-evaluate priority only BETWEEN complete utterances, never on arrival.
-    for(let q;(q=gifts.take()||queue.take());){
-      const gen=epoch;
-      const isGift=q.kind==='gift',meta=isGift?{kind:'gift',gift:q.gift,count:q.count,action:q.action,line:q.line}:{kind:'chat'};
+    // An active utterance finishes before the next gift, chat or host segment.
+    for(let q;(q=gifts.take()||queue.take()||program);){
+      if(q===program)program=null;
+      const gen=epoch,isProgram=q.kind==='program',isGift=q.kind==='gift';
+      const meta=isGift?{kind:'gift',gift:q.gift,count:q.count,action:q.action,line:q.line}:
+        isProgram?{kind:'program',topic:q.text}:{kind:'chat'};
+      const controller=isProgram?new AbortController():null;
+      if(controller)programController=controller;
+      const stale=()=>gen!==epoch||(isProgram&&(controller.signal.aborted||!!programGate()));
       working={id:q.id,user:q.user,text:q.text,...meta};problem='';broadcast();
       try {
-        const answer=isGift?q.line:await replies.answer(q,room.state.phase,context.forReply(q.contextId));
-        if(gen!==epoch)continue;
+        const input=isProgram?context.forProgram(q,recentSpoken):context.forReply(q.contextId);
+        const answer=isGift?q.line:await replies.answer(q,room.state.phase,input,{signal:controller?.signal});
+        if(stale())continue;
+        if(isProgram&&!autonomy.acceptAnswer(answer))throw Error('本段与最近内容重复，稍后换一个角度。');
         const {buffer,duration,voice:voiceInfo,computeMs}=isGift?await rules.audioFor(q.gift):await voice.speak(answer);
-        if(gen!==epoch)continue;
+        if(stale())continue;
         const key=randomUUID();audio.set(key,buffer);while(audio.size>6)audio.delete(audio.keys().next().value);
         const turn={...meta,id:key,source:q.source,commentId:q.id,user:q.user,question:q.text,answer,audio:'/audio/'+key+'.wav',startAt:Date.now()+650,duration,voice:voiceInfo,computeMs};
+        if(isProgram)programPlayback={id:key,started:new Set(),ended:new Set(),errors:new Set()};
         working=null;active=turn;broadcast();
-        while(epoch===gen && Date.now()<turn.startAt+duration+160) await sleep(Math.max(1,Math.min(300,turn.startAt+duration+160-Date.now())));
+        while(epoch===gen && !controller?.signal.aborted && Date.now()<turn.startAt+duration+160) await sleep(Math.max(1,Math.min(300,turn.startAt+duration+160-Date.now())));
+        if(controller?.signal.aborted)continue;
+        if(isProgram){
+          // The clock is not proof of sound. Only an audible stage's actual
+          // playback completion advances host content or writes its transcript.
+          while(gen===epoch&&!controller.signal.aborted&&programPlayback?.id===key&&!programPlayback.ended.size&&Date.now()<turn.startAt+duration+2000)
+            await sleep(100);
+          if(controller.signal.aborted)continue;
+          if(gen===epoch&&!programPlayback?.ended.size)throw Error('舞台未确认本段播音完成，将稍后重试。');
+        }
         if(gen===epoch){
-          last=turn;active=null;counts[isGift?'giftAnswered':'answered']++;
-          try{context.spoken(q.contextId,answer);}
+          last=turn;active=null;counts[isGift?'giftAnswered':isProgram?'programAnswered':'answered']++;
+          if(isProgram)autonomy.finish(q,{answer});else autonomy.spoken(answer);
+          rememberSpeech(answer);
+          try{if(isProgram)context.programSpoken(q,answer);else context.spoken(q.contextId,answer);}
           catch{problem='这句已播完，但未写入本场上下文。';console.warn(problem);}
           broadcast();await sleep(320);
         }
-      }catch(e){if(gen===epoch){problem=String(e.message).split('\n')[0];counts[isGift?'giftFailed':'failed']++;console.error('来信处理：'+problem);}}
-      finally{if(gen===epoch)working=null;broadcast();}
+      }catch(e){
+        if(gen===epoch&&!controller?.signal.aborted){
+          problem=String(e.message).split('\n')[0];counts[isGift?'giftFailed':isProgram?'programFailed':'failed']++;
+          if(isProgram)autonomy.finish(q,{failed:true});
+          console.error((isProgram?'自主内容：':'来信处理：')+problem);
+        }
+      }finally{
+        if(isProgram){
+          if(gen===epoch&&controller.playbackError){
+            problem=controller.playbackError;counts.programFailed++;autonomy.finish(q,{failed:true});
+          }else autonomy.finish(q,{cancelled:true});
+          if(programController===controller)programController=null;
+        }
+        if(gen===epoch){working=null;if(isProgram){active=null;programPlayback=null;}}
+        broadcast();
+      }
     }
   }finally{busy=false;broadcast();}
 }
@@ -155,13 +235,19 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='GET' && path==='/events'){
       const isStage=new URL(req.url,origin).searchParams.get('stage')==='1';
       if(isStage)stages.add(res);
+      const params=new URL(req.url,origin).searchParams,client=params.get('client');
+      const audible=isStage&&params.get('audible')==='1'&&/^[a-f0-9-]{36}$/i.test(client||'');
+      const audioClient=audible?{res,ready:false,at:0}:null;
+      if(audioClient)audioClients.set(client,audioClient);
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache',Connection:'keep-alive'});res.write('retry: 1200\ndata: '+JSON.stringify(state())+'\n\n');
       listeners.add(res);const ping=setInterval(()=>res.write(': keepalive\n\n'),15000);
       res.on('close',()=>{
         clearInterval(ping);listeners.delete(res);
+        if(audioClients.get(client)===audioClient){audioClients.delete(client);if(!audibleStage())cancelUnplayedProgram(true);}
         if(stages.delete(res)&&!stages.size){ shiftState();shift.save();broadcast(); }
       });return;
     }
+    if(req.method==='GET' && path==='/api/autonomy')return json(autonomyState());
     if(req.method==='GET' && path==='/api/model-settings')return json(brain.settings());
     if(path==='/api/gift-rules'){
       if(req.method==='GET')return json({rules:rules.list()});
@@ -187,6 +273,25 @@ const server=http.createServer(async(req,res)=>{
       if((req.headers.origin && req.headers.origin!=='http://'+req.headers.host)||req.headers['sec-fetch-site']==='cross-site'||!/^application\/json\b/.test(req.headers['content-type']||''))return json({error:'只接受本机控制台'},403);
       // Keep malformed input (including any partial key) out of parser error messages.
       const data=await body(req,8192).catch(()=>{throw Error('输入格式不正确或内容过长');});
+      if(path==='/api/stage-audio'){
+        const client=audioClients.get(data.client);
+        if(!client||typeof data.ready!=='boolean')return json({error:'有声舞台未连接'},409);
+        client.ready=data.ready;client.at=Date.now();
+        if(data.event==='error'&&active?.kind==='program'&&active.id===data.turnId&&!audibleStage()&&programController)
+          programController.playbackError='舞台读取播音失败，将自动恢复后重试。';
+        if(!audibleStage())cancelUnplayedProgram(true);
+        const play=programPlayback;
+        if(play&&active?.id===data.turnId&&play.id===data.turnId){
+          if(data.event==='started'&&data.ready)play.started.add(data.client);
+          if(data.event==='ended'&&data.ready&&play.started.has(data.client)&&Date.now()>=active.startAt+active.duration-100)play.ended.add(data.client);
+          if(data.event==='error')play.errors.add(data.client);
+        }
+        return json({ok:true});
+      }
+      if(path==='/api/autonomy'){
+        if(data.rehearsal===true&&room.state.phase!=='local')return json({error:'连接直播间后不可开启本机试播'},409);
+        autonomy.configure(data);if(programGate())cancelUnplayedProgram();broadcast();return json(autonomyState());
+      }
       if(path==='/api/model-settings'){
         const previous=brain.state.error,settings=brain.save(data);
         if(previous && problem===previous)problem='';
@@ -254,10 +359,18 @@ server.listen(listenPort,'127.0.0.1',()=>{
   void setup.startup();
 });
 // Only a stage subscription starts the shared clock; REST reads or a control-only client do not.
-const heartbeat=setInterval(()=>{const expired=queue.expire();if(stages.size||expired)broadcast();},1000);heartbeat.unref();
+const heartbeat=setInterval(()=>{
+  const expired=queue.expire();
+  void recoverVoice();
+  const available=!programGate();
+  if(!available)cancelUnplayedProgram(!audibleStage()||!programSourceReady());
+  const job=autonomy.take({available,busy:busy||queue.waiting().length>0||gifts.waiting().length>0});
+  if(job)void run(job);
+  if(stages.size||expired)broadcast();
+},1000);heartbeat.unref();
 process.once('exit',()=>context?.close());
 async function shutdown(){
-  if(shuttingDown)return;shuttingDown=true;epoch++;gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();downloader?.stop();
+  if(shuttingDown)return;shuttingDown=true;epoch++;cancelUnplayedProgram();autonomy.reset();audioClients.clear();gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();downloader?.stop();
   stages.clear();shiftState();shift.save();voice.close();await room.disconnect().catch(()=>{});process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);

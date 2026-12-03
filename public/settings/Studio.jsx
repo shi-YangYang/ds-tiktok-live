@@ -2,11 +2,12 @@ import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {App, ConfigProvider, Tabs, theme} from 'antd';
 import zhCN from 'antd/es/locale/zh_CN';
-import {Cloud, FlaskConical, Layers, RadioTower} from 'lucide-react';
+import {Cloud, FlaskConical, Layers, RadioTower, Sparkles} from 'lucide-react';
 import {settingsView} from './services/desktop';
 import {useLiveSettings} from './services/session';
 import {Room} from './components/Room';
 import {Trial} from './components/Trial';
+import {Autonomy} from './components/Autonomy';
 import {ReplyModel} from './components/ReplyModel';
 import {Resources} from './components/Resources';
 import {Monitor, StageButton} from './components/Stage';
@@ -42,6 +43,7 @@ function Studio(){
   const title=settingsView?'直播设置':'导播台',inlineMonitor=!settingsView&&compactStudio;
   const items=[
     {key:'room',label:'直播间',icon:<RadioTower/>,children:<Room live={live}/>},
+    {key:'autonomy',label:'自主内容',icon:<Sparkles/>,children:<Autonomy live={live}/>},
     {key:'trial',label:'本机试播',icon:<FlaskConical/>,children:<Trial live={live} go={setTab}/>},
     {key:'model',label:'回复模型',icon:<Cloud/>,children:<ReplyModel live={live}/>},
     {key:'resources',label:'资源中心',icon:<Layers/>,forceRender:inlineMonitor,

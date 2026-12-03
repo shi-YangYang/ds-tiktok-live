@@ -13,6 +13,7 @@ const mock=http.createServer(async(req,res)=>{
   const parts=[];for await(const data of req)parts.push(data);
   const body=JSON.parse(Buffer.concat(parts).toString()||'{}');
   calls.push({path:req.url,auth:req.headers.authorization,body});
+  if(body.model==='held')return;
   if(req.url.startsWith('/redirect/')){
     res.writeHead(307,{Location:'/should-not-follow'});return res.end();
   }
@@ -74,5 +75,11 @@ try {
   assert.throws(()=>restored.save({mode:'local'}),/仅支持云端 API/);
   assert.equal(restored.save({mode:'api',apiKey:''}).hasKey,false);
   if(process.platform!=='win32')assert.equal((await stat(file)).mode&0o777,0o600);
+  restored.save({...form,model:'held'});
+  const abort=new AbortController(),pending=restored.answer(context,{signal:abort.signal});
+  setTimeout(()=>abort.abort(),20);
+  await assert.rejects(()=>pending,{name:'AbortError'});
+  assert.equal(restored.state.phase,'configured','Canceled host content must not invalidate the cloud settings');
+  console.log('PASS: canceled host generation leaves cloud configuration healthy.');
   console.log('PASS: cloud-only replies; inactive legacy config preserved, saved verification restored, source-only trial isolated; discovery, probe, credentials and errors checked against loopback API.');
 }finally{await new Promise(ok=>mock.close(ok));await rm(root,{recursive:true,force:true});}

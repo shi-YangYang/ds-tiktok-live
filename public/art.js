@@ -530,7 +530,8 @@ function header(c,s,w,radius,rig){
   c.save();c.shadowColor='rgba(8,26,46,.38)';c.shadowBlur=9;c.shadowOffsetY=3;
   rounded(c,x,y,w,cardHeight,radius,panel);c.restore();
   rounded(c,x+.6,y+.6,w-1.2,cardHeight-1.2,Math.max(0,radius-.6),grad(c,x,y,x+w,y+cardHeight,[[0,'#143d52'],[.66,'#15334d'],[1,'#0e293d']]),'#84bdc8',1.2);
-  const status=giftLabel[rig.giftBeat]||(shift||s.speaking||s.working?actLabel[rig.mode]:'正在入座');
+  const program=(s.working||s.display)?.kind==='program';
+  const status=giftLabel[rig.giftBeat]||(program&&s.working?'想个话题':program&&s.speaking?'正在聊一聊':shift||s.speaking||s.working?actLabel[rig.mode]:'正在入座');
   rounded(c,x+10,9,130,29,8,accent);
   // A small keyboard or gamepad makes the switch readable without relying on colour.
   const ix=x+21,iy=24,ink='#193c42';
@@ -586,7 +587,7 @@ function commentList(c,waiting,status,user,question,width,y,opacity){
      lineCache.user!==user||lineCache.question!==question){
     const row=(badge,nick,text)=>{
       c.font='650 14px '+cn;
-      const name=fit(c,'@'+nick,79)[0],nx=87,tx=nx+Math.ceil(c.measureText(name).width)+9;
+      const name=nick?fit(c,'@'+nick,79)[0]:'',nx=87,tx=name?nx+Math.ceil(c.measureText(name).width)+9:nx;
       c.font='550 16px '+cn;
       return {badge,name,nx,tx,text:fit(c,text,w-tx-9)[0]||''};
     };
@@ -602,7 +603,7 @@ function commentList(c,waiting,status,user,question,width,y,opacity){
     c.save();
     if(active){
       if(waiting?.length)c.globalAlpha*=opacity;
-      const hot=status==='【回答中】';
+      const hot=status==='【回答中】'||status==='【聊一聊】';
       rounded(c,4,base-15,77,19,8,hot?'#ffe0a1':'#d1ebe3');
       txt(c,r.badge,42.5,base,14,hot?'#563b22':'#234d4b',750,cn,'center');
     }else txt(c,r.badge,5,base,14,'#9ee7d3',720);
@@ -622,7 +623,7 @@ function commentList(c,waiting,status,user,question,width,y,opacity){
 function conversation(c,s,width,firstRowY){
   const current=s.working||s.display,question=current?.text||current?.question;
   const opacity=s.chatOpacity??1,status=question&&opacity>0?s.currentStatus:'';
-  commentList(c,s.waiting,status,current?.user||'小听众',question,width,firstRowY,opacity);
+  commentList(c,s.waiting,status,current?.kind==='program'?'':current?.user||'小听众',question,width,firstRowY,opacity);
   if(!status)return;
   const cap=Math.min(width,430),center=width/2;
   c.save();c.globalAlpha*=opacity;

@@ -28,8 +28,9 @@ function draft(data,saved,action){
   return {mode:'api',baseUrl,model:model.trim(),apiKey};
 }
 class ApiError extends Error {}
-async function request(c,path,payload,ms){
-  const signal=AbortSignal.timeout(ms);
+async function request(c,path,payload,ms,parentSignal){
+  const timeout=AbortSignal.timeout(ms);
+  const signal=parentSignal?AbortSignal.any([parentSignal,timeout]):timeout;
   try {
     const headers={Accept:'application/json'};
     if(c.apiKey)headers.Authorization='Bearer '+c.apiKey;
@@ -50,16 +51,17 @@ async function request(c,path,payload,ms){
     try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new ApiError('模型服务未返回有效 JSON，请检查基础地址');}
   }catch(e){
     // Never log or forward provider response bodies, URLs, credentials or fetch errors.
+    if(parentSignal?.aborted)throw parentSignal.reason;
     if(e instanceof ApiError)throw e;
     throw new ApiError(signal.aborted?'模型请求超时，请重试':'连接模型服务失败，请检查网络和基础地址');
   }
 }
-async function chat(c,messages,test=false){
+async function chat(c,messages,test=false,signal){
   const payload={model:c.model,messages,stream:false,max_tokens:test?16:192};
   // Native DeepSeek thinking consumes the output budget before emitting a spoken answer.
   // Do not send this provider-specific extension to other compatible services.
   if(new URL(c.baseUrl).hostname==='api.deepseek.com')payload.thinking={type:'disabled'};
-  const data=await request(c,'chat/completions',payload,test?20000:45000);
+  const data=await request(c,'chat/completions',payload,test?20000:45000,signal);
   const answer=data?.choices?.[0]?.message?.content;
   if(typeof answer!=='string'||!answer.trim()||(c.apiKey&&answer.includes(c.apiKey)))throw new ApiError('模型未返回可用的回复文字');
   return answer;
@@ -120,13 +122,13 @@ export function makeConfiguredBrain(file){
       catch(e){probeResult(c,e.message);throw e;}
       return {ok:true,model:c.model};
     },
-    async answer(context){
+    async answer(context,{signal}={}){
       const c=saved;
       if(!c.model)throw Error('请先在「回复模型」中配置云端 API。');
       try{
-        const answer=cleanAnswer(await chat(c,replyMessages(context)));
+        const answer=cleanAnswer(await chat(c,replyMessages(context),false,signal));
         if(sameApi(saved,c))markActive({ok:true,error:''});return answer;
-      }catch(e){if(sameApi(saved,c))markActive({ok:false,error:e.message});throw e;}
+      }catch(e){if(!signal?.aborted&&sameApi(saved,c))markActive({ok:false,error:e.message});throw e;}
     }
   };
 }

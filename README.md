@@ -14,6 +14,18 @@ Big Fat Fish alternates between writing code and sneaking in a round of *Pearl D
 
 **Gift reactions.** 小心心 gets a head tilt and floating hearts, 玫瑰 a flower to smell, and 墨镜 a quick switch back to coding. The desk chalkboard lists all three. Each comes with a prerecorded gentle-voice line, so a gift needs no model download or live synthesis. The current reply always finishes first; queued gifts then play in arrival order before chat resumes. Other gifts are noted but do not trigger a reaction. To listen locally, open the stage with sound, choose a gift under “本机试播 → 试播礼物” and click “模拟送礼”.
 
+## Autonomous topics
+
+**自主内容** is on by default for connected rooms with an audible stage. When the reply queue is empty, Big Fat Fish develops a short topic in several parts rather than waiting for a viewer. The default gap is 60 seconds after the previous utterance ends; change it between 10 and 180 seconds in Settings. These are pacing controls, not a platform safety threshold. Generated segments use your configured cloud API and its quota.
+
+Real gifts and chat take precedence over an unplayed topic segment; speech already playing finishes first. Short-term repeated chat is suppressed, and autonomous lines are checked against recent spoken content. The stage labels her own topics **【聊一聊】**, without inventing a viewer or message. The original gentle voice, actions and word-by-word captions are unchanged.
+
+Automatic topics pause while the room is disconnected, signing in or blocked, or while there is no audio-ready stage. A muted console preview does not start them. Generation or synthesis failures use delayed retries instead of a request loop. To try topics without Douyin, turn on **本机试播自主内容**; this session-only switch resets when connecting a room or restarting. Room context and topic progress are not kept between sessions.
+
+This feature needs no manual message selection or operator takeover to run. It does not start or end the actual Douyin broadcast, fabricate interactions, or guarantee protection from platform penalties.
+
+The autonomous-content interval starts generation, not playback; text and speech generation take additional time.
+
 ## Windows desktop edition (x64)
 
 1. Run `ds-live-1.0.0-windows-x64-setup.exe`. The app includes Node and uses WebView2 (the installer downloads the runtime if missing). Only **直播设置** (Settings) opens at launch. Select **显示大肥鱼** in its upper-right corner to open **【大肥鱼】**, the separate stage window for capture.

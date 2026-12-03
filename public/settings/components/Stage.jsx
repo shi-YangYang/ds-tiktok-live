@@ -25,7 +25,8 @@ export function StageButton({visible}) {
 }
 export function Monitor({live}) {
   const {online,snapshot}=live;
-  const text=!online?'等待连接':snapshot?.gift?.active?'正在答谢礼物':snapshot?.turn?'正在回复弹幕':snapshot?.working?'正在读弹幕':snapshot?.shift?.mode==='break'?'偷偷摸鱼中':'专心敲代码';
+  const program=(snapshot?.working||snapshot?.turn)?.kind==='program';
+  const text=!online?'等待连接':program?(snapshot?.working?'正在准备话题':'正在聊一聊'):snapshot?.gift?.active?'正在答谢礼物':snapshot?.turn?'正在回复弹幕':snapshot?.working?'正在读弹幕':snapshot?.shift?.mode==='break'?'偷偷摸鱼中':'专心敲代码';
   return <section className="monitor" aria-label="舞台静音监看">
     <div className="monitor-label"><span><MonitorIcon/>舞台监看</span><span className="quiet"><VolumeX/>静音</span></div>
     <div className="monitor-frame"><iframe src="/stage?monitor=1" title="大肥鱼舞台静音预览"/></div>

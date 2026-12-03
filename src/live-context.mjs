@@ -66,7 +66,8 @@ export function makeLiveContext(runtime){
         add:stmt('INSERT INTO inputs(seq,kind,event_key,viewer,pos,bytes) VALUES(?,?,?,?,?,?)'),
         one:stmt('SELECT * FROM inputs WHERE seq=?'),
         finish:stmt('UPDATE inputs SET reply_seq=?, reply_pos=?, reply_bytes=? WHERE seq=?'),
-        room:recent('',roomLimit), viewer:recent('viewer=? AND ',viewerLimit)
+        room:recent('',roomLimit), viewer:recent('viewer=? AND ',viewerLimit),
+        completed:stmt('SELECT * FROM inputs WHERE reply_seq IS NOT NULL ORDER BY reply_seq DESC LIMIT '+roomLimit)
       };
       fd=openSync(join(dir,logName),'wx+',0o600);
       openRuns.add(dir);
@@ -125,5 +126,17 @@ export function makeLiveContext(runtime){
     }
     return {history:history.sort((a,b)=>a.id-b.id),current:read(here.pos,here.bytes)};
   }
-  return {incoming,spoken,forReply,reset(){close();run=open();},close};
+  function forProgram(job,recent=[]){
+    const history=[];
+    for(const row of run.q.completed.all()){
+      history.push(read(row.pos,row.bytes),read(row.reply_pos,row.reply_bytes));
+    }
+    return {history:history.sort((a,b)=>a.id-b.id),recent,
+      current:{type:'program',username:'大肥鱼',content:job.text,program:job.program}};
+  }
+  function programSpoken(job,content){
+    const id=incoming({type:'program',id:job.id,username:'大肥鱼',content:job.text});
+    if(id!==null)spoken(id,content);
+  }
+  return {incoming,spoken,forReply,forProgram,programSpoken,reset(){close();run=open();},close};
 }
