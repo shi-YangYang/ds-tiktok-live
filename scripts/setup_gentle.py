@@ -56,7 +56,10 @@ def dependencies():
   subprocess.run([exe,'-m','venv',str(PYENV)],check=True)
  index=os.environ.get('FISH_PYPI','https://pypi.tuna.tsinghua.edu.cn/simple')
  if not uv.exists():subprocess.run([str(py),'-m','pip','install','-i',index,'uv'],check=True)
- subprocess.run([str(uv),'pip','install','--system-certs','--default-index',index,'--python',str(py),'-r',str(ROOT/'scripts/gentle-requirements.txt')],check=True)
+ # Base voice installation must never select a CUDA wheel from a mirror or
+ # UV_TORCH_BACKEND=auto. Optional Windows GPU wheels have their own download
+ # action, byte progress and isolated overlay in gentle_cuda.py.
+ subprocess.run([str(uv),'pip','install','--system-certs','--torch-backend','cpu','--default-index',index,'--python',str(py),'-r',str(ROOT/'scripts/gentle-requirements.txt')],check=True)
  if DESKTOP:
   pending=stamp.with_suffix('.tmp')
   pending.write_text(json.dumps(signature),encoding='utf-8')

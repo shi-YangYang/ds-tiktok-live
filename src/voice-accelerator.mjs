@@ -4,7 +4,7 @@ const valid=n=>Number.isSafeInteger(n)&&n>=0;
 const flavors=new Set(['cu126','cu128']);
 export function cudaResource({probe,prepare,changed,onReady}){
   let data={phase:probe?'checking':'unavailable',received:0,total:null,detail:''};
-  let candidate=null,base=false,checking=null,job=null,closed=false,offlineTried=false;
+  let candidate=null,base=false,checking=null,job=null,closed=false,offlineTried=false,cancellation=0;
   const publish=p=>{data={...data,...p};changed();};
   function start(mode){
     if(job||closed)return;
@@ -58,23 +58,29 @@ export function cudaResource({probe,prepare,changed,onReady}){
   }
   return {
     refresh,
-    async download(){
+    async download({isCurrent=()=>true}={}){
       if(!probe||!prepare||closed)throw Error('此平台不使用 NVIDIA 下载组件。');
+      const intent=cancellation;
+      if(!isCurrent())return data;
+      if(job?.cancelled)throw Error('正在取消组件任务，请稍后重新选择 GPU。');
       if(job)return data;
       // A click can re-probe the driver / files after a failed attempt, but
       // repeated clicks share one in-flight probe and one installation.
       await refresh();
       if(closed)throw Error('播音已关闭');
+      if(intent!==cancellation||!isCurrent())return data;
+      if(job?.cancelled)throw Error('正在取消组件任务，请稍后重新选择 GPU。');
       if(job||data.phase==='ready'||data.phase==='downloaded'&&!base)return data;
       if(!candidate)throw Error(data.detail||'未检测到兼容的 NVIDIA 驱动。');
       offlineTried=base;start(base?'prepare':'download-only');
       return data;
     },
     cancel(){
+      cancellation++;
       if(job&&!job.cancelled){job.cancelled=true;publish({detail:'正在取消…'});job.task?.stop();}
       return data;
     },
     close(){closed=true;job?.task?.stop();job=null;},
-    get state(){return {...data};}
+    get state(){return {...data,canDownload:!!candidate&&!!prepare&&!closed};}
   };
 }

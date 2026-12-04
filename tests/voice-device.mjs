@@ -13,7 +13,7 @@ function fixture(plans,opts={}){
   const session=voiceSession({platform:'darwin',changed(){},...opts,open(forced,lost){
     const plan=plans.shift();assert(plan,'unexpected worker');
     const w={forced,stopped:false,
-      ready:plan.startError?Promise.reject(plan.startError):Promise.resolve({voice:{device:plan.device},gpuCapable:plan.gpu}),
+      ready:plan.ready??(plan.startError?Promise.reject(plan.startError):Promise.resolve({voice:{device:plan.device},gpuCapable:plan.gpu})),
       async speak(text){calls.push(text);return plan.speak?plan.speak(text):text;},
       async stop(){w.stopped=true;},crash(e){lost(w,e)}
     };
@@ -52,20 +52,38 @@ const driver={flavor:'cu128',installed:false,downloaded:false,baseReady:true,rec
   });
   await session.warm();await session.refreshCompute();await session.warm();
   assert.equal(installs,0);assert.equal(session.state.compute.preference,'cpu');assert.equal(session.state.compute.cuda.phase,'available');
-  assert.throws(()=>session.setDevice('gpu'),/NVIDIA/);assert.throws(()=>session.setDevice('auto'),/设备/);
-  await Promise.all([session.downloadCUDA(),session.downloadCUDA()]);assert.equal(installs,1);
+  assert.equal(session.state.compute.gpuSelectable,true);assert.equal(session.state.compute.gpuAvailable,false);
+  assert.throws(()=>session.setDevice('auto'),/设备/);
+  await Promise.all([session.setDevice('gpu'),session.setDevice('gpu')]);assert.equal(installs,1);
+  assert.equal(session.state.compute.preference,'gpu');assert.equal(session.state.compute.actual,'cpu');
   const speaking=session.speak('不能被切掉的句子');await tick();
   report({phase:'downloading',received:14,total:36});assert.equal(session.state.compute.cuda.received,14);
   report({phase:'installing',received:36,total:36});assert.equal(session.state.compute.cuda.phase,'installing');
   report({phase:'verifying',received:36,total:36});assert.equal(session.state.compute.cuda.phase,'verifying');
   state.installed=true;download.resolve('ready');await tick();
   assert.equal(session.state.compute.cuda.phase,'ready');assert.equal(session.state.compute.actual,'cpu');
-  assert.equal(session.state.compute.preference,'cpu');assert.equal(opened.length,1);
-  session.setDevice('gpu');assert(session.state.compute.switching);assert(!opened[0].stopped);
+  assert.equal(session.state.compute.preference,'gpu');assert.equal(opened.length,1);
+  assert(session.state.compute.switching);assert(!opened[0].stopped);
   assert.equal(session.state.compute.actual,'cpu');turn.resolve('完整句子');assert.equal(await speaking,'完整句子');
   assert.equal((await session.warm()).device,'cuda');assert(opened[0].stopped);assert.deepEqual(calls,['不能被切掉的句子']);
   session.setDevice('cpu');assert.equal((await session.warm()).device,'cpu');
   assert.deepEqual(persisted,['gpu','cpu']);assert.deepEqual(opened.map(w=>w.forced),[true,false,true]);session.close();
+}
+{
+  // GPU completion while the CPU worker is still booting must enqueue a switch
+  // behind that worker's current turn, not lose the completion notification.
+  const state={...driver},boot=next(),download=next();
+  const {session,opened}=fixture([{ready:boot.promise},{device:'cuda'}],{
+    platform:'win32',probeCUDA:async()=>({...state}),
+    prepareCUDA(){return {done:download.promise,stop(){}};}
+  });
+  const warming=session.warm();await tick();
+  assert.equal(session.state.compute.actual,null);assert(opened[0].forced);
+  await session.setDevice('gpu');state.installed=true;download.resolve('ready');await tick();
+  assert.equal(session.state.compute.cuda.phase,'ready');assert(session.state.compute.switching);
+  assert.equal(opened.length,1);assert(!opened[0].stopped);
+  boot.resolve({voice:{device:'cpu'}});assert.equal((await warming).device,'cpu');
+  assert.equal((await session.warm()).device,'cuda');assert(opened[0].stopped);session.close();
 }
 {
   // App Python can finish the download even before the user installs the voice
@@ -96,6 +114,44 @@ const driver={flavor:'cu128',installed:false,downloaded:false,baseReady:true,rec
   assert.equal(session.state.compute.cuda.phase,'ready');session.close();
 }
 {
+  // A late probe must not initiate a download after a newer CPU choice.
+  const probe=next();let downloads=0;
+  const {session}=fixture([],{platform:'win32',probeCUDA:()=>probe.promise,
+    prepareCUDA(){downloads++;assert.fail('canceled selection started a download');}});
+  const selecting=session.setDevice('gpu');session.setDevice('cpu');probe.resolve({...driver});
+  await selecting;assert.equal(downloads,0);assert.equal(session.state.compute.preference,'cpu');session.close();
+}
+{
+  // Canceling a selected GPU invalidates its future completion, even if a
+  // subprocess finishes before it receives the stop signal.
+  const state={...driver},download=next();let stops=0;
+  const {session,opened}=fixture([{device:'cpu'}],{platform:'win32',probeCUDA:async()=>({...state}),
+    prepareCUDA(){return {done:download.promise,stop(){stops++;}};}});
+  await session.warm();await session.setDevice('gpu');session.cancelCUDA();
+  assert.equal(session.state.compute.preference,'cpu');state.installed=true;download.resolve('ready');await tick();
+  await session.refreshCompute();await session.warm();
+  assert.equal(stops,1);assert.equal(opened.length,1);assert.equal(session.state.compute.actual,'cpu');session.close();
+}
+{
+  // Failure keeps CPU operational; retry is an explicit GPU selection.
+  const state={...driver},first=next(),second=next();let attempts=0;
+  const {session}=fixture([{device:'cpu'},{device:'cuda'}],{platform:'win32',probeCUDA:async()=>({...state}),
+    prepareCUDA(){return {done:++attempts===1?first.promise:second.promise,stop(){}};}});
+  await session.warm();await session.setDevice('gpu');first.reject(Error('fixture network failure'));await tick();
+  assert.equal(session.state.compute.cuda.phase,'error');assert.equal(session.state.compute.actual,'cpu');
+  await session.warm();await session.refreshCompute();assert.equal(attempts,1);
+  await session.setDevice('gpu');assert.equal(attempts,2);state.installed=true;second.resolve('ready');await tick();
+  assert.equal((await session.warm()).device,'cuda');session.close();
+}
+{
+  // A saved GPU preference is not permission to fetch missing files on launch.
+  let downloads=0;
+  const {session,opened}=fixture([{device:'cpu'}],{platform:'win32',preference:'gpu',probeCUDA:async()=>({...driver}),
+    prepareCUDA(){downloads++;assert.fail('launch started a GPU download');}});
+  await session.warm();await session.refreshCompute();assert.equal(downloads,0);assert(opened[0].forced);
+  assert.equal(session.state.compute.preference,'gpu');assert.equal(session.state.compute.actual,'cpu');session.close();
+}
+{
   // Restart with a saved CPU preference even if the acceleration pack is installed.
   const folder=await mkdtemp(join(tmpdir(),'ds-live-device-'));
   try{
@@ -114,4 +170,4 @@ const driver={flavor:'cu128',installed:false,downloaded:false,baseReady:true,rec
   await assert.rejects(session.speak('一次'),/kernel/);assert.equal(opened.length,1);assert(opened[0].forced);
   assert.throws(()=>session.setDevice('gpu'),/CPU/);await assert.rejects(session.downloadCUDA(),/NVIDIA/);session.close();
 }
-console.log('PASS: opt-in CUDA, bytes/phases, pre-voice offline install, cancellation/retry, persisted device and uninterrupted CPU/GPU turns.');
+console.log('PASS: GPU selection downloads once, forwards byte progress and switches after the current utterance, including a still-booting CPU worker; CPU/cancel invalidate late requests, failure retries are explicit, startup and warm-up never download, Mac fallback remains unchanged.');
