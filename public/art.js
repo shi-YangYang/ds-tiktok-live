@@ -706,6 +706,7 @@ function giftProp(c,rig,classic){
 export function createArt(canvas,identity){
   const args=new URLSearchParams(location.search),userHat=args.get('hat')==='1',classic=args.get('skin')==='classic'||userHat;
   const c=canvas.getContext('2d',{alpha:false});
+  const notices=Array.from(document.querySelectorAll('#stageNotice span'),node=>node.textContent);
   const back=document.createElement('canvas'),front=document.createElement('canvas');
   const b=back.getContext('2d',{alpha:false}),f=front.getContext('2d');
   let avatar,loaded=false,illustration=null;
@@ -719,8 +720,19 @@ export function createArt(canvas,identity){
     }
     f.setTransform(kx,0,0,ky,0,dy*ky);
     desk(f,viewW,viewH-dy);f.translate(dx,0);atMonitor(f,classic,monitor);mug(f);
-    // Paint the non-interactive disclosure into the program, including canvas recordings.
+    // Static notices belong to the captured canvas, clear of the actor and gift board.
     f.setTransform(kx,0,0,ky,0,0);
+    if(notices.length){
+      const width=Math.min(500,viewW-2*cardInset),left=(viewW-width)/2,top=dy+802;
+      f.font='650 14px '+cn;
+      const rows=notices.flatMap((text,i)=>fit(f,text,width-30,Infinity).map(text=>({text,color:i?'#d7eae6':'#ffe29c'})));
+      rounded(f,left,top,width,rows.length*21+12,6,'rgba(12,35,45,.78)');
+      rows.forEach((row,i)=>{
+        rounded(f,left+5,top+8+i*21,2,14,1,row.color);
+        txt(f,row.text,left+15,top+20+i*21,14,row.color,i?550:650);
+      });
+    }
+    // Paint the non-interactive disclosure into the program, including canvas recordings.
     const size=Math.max(13,cardInset*1.1),pad=size*.68,h=size*1.75;
     f.font='600 '+size+'px '+cn;
     const w=Math.ceil(f.measureText(identity).width)+2*pad,left=viewW-cardInset-w,top=viewH-cardInset-h;
