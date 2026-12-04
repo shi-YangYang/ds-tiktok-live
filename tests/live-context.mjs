@@ -28,9 +28,13 @@ try{
   assert.equal(c.history.at(-1).replyTo,gift);
   assert.equal(c.history[0].content,'弹幕「2」\n"🐟"');
   assert.equal(c.current.username,user);
-  const [system,body]=replyMessages(c);
+  const messages=replyMessages(c),system=messages[0],body=messages.at(-1);
   assert.equal(system.role,'system');assert(system.content.includes('傲娇'));assert(!system.content.includes(user));
-  assert.equal(body.role,'user');assert.deepEqual(JSON.parse(body.content),c);
+  const {expressionReminder,replyEvidence,...bodyContext}=JSON.parse(body.content);
+  assert.deepEqual(replyEvidence,{currentType:'chat',gifts:[{id:gift,username:'贝壳',gift:'玫瑰',count:2}]});
+  assert.equal(body.role,'user');assert.deepEqual(bodyContext,c);
+  assert.deepEqual(expressionReminder.recentPhrasingToAvoid,c.history.filter(e=>e.type==='reply').slice(-4).map(e=>e.content));
+  assert(!JSON.stringify(messages.slice(0,-1)).includes(user),'Viewer data belongs only in the real context, never the persona or fictional examples');
   assert(developmentReply({user,text:c.current.content},c).includes('弹幕「4」'));
   assert(developmentReply({user,text:'刚刚是谁送的玫瑰？'},c).includes('贝壳送的玫瑰'));
   const dir=join(root,'live-context',readdirSync(join(root,'live-context'))[0]);
@@ -45,7 +49,10 @@ try{
   const next=ctx.forProgram({...program,id:'program-2'});
   assert(next.history.some(e=>e.type==='program'&&e.username==='大肥鱼'));
   assert(next.history.some(e=>e.type==='reply'&&e.content.includes('小闹钟')));
-  assert(replyMessages(preparation)[0].content.includes('不是回答观众'));
+  const programMessages=replyMessages(preparation);
+  assert(programMessages[0].content.includes('不是回答观众'));
+  assert.deepEqual(programMessages.map(m=>m.role),['system','user'],'Autonomous programs must not inherit viewer-dialogue examples');
+  assert.deepEqual(JSON.parse(programMessages.at(-1).content),preparation);
   console.log('PASS: autonomous preparation is not persisted; completed host speech has an explicit program type.');
   console.log('PASS: bounded room + nickname lookup, JSONL byte offsets, gift overtaking, attributed replies and tsundere rehearsal.');
 }finally{ctx.close();rmSync(root,{force:true,recursive:true});}

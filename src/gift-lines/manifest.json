@@ -7,30 +7,31 @@
     "referenceSha256": "d6f6365b66bc14f26def0f281beb2bd1db6392b76150b990603d04e34e364356",
     "checkpointSha256": "69f43bd545131c30e98947fb360ea8b4dc9916d8e83dded7757c7ea4f5a24970",
     "release": "1.0.1",
-    "backend": "Apple Metal · FP32 + FP16 projections / CPU vocoder",
+    "backend": "CosyVoice3 · Apple GPU (MPS) + CPU HiFT FP32",
+    "device": "mps",
     "sampleRate": 24000
   },
   "clips": [
     {
       "gift": "小心心",
       "action": "heart",
-      "line": "接住小心心啦！我也比一颗，放进你手心。",
+      "line": "接住小心心啦！本鱼也比一颗，放进你手心。",
       "file": "heart.wav",
-      "sha256": "b948cb5550ea08a642e358bb03c47436e630f7eedc77b0796913fb87774838ec"
+      "sha256": "eae61161f7ac95b74991b374520ee557468049bd2c9ae5199f02a9886ac4c59f"
     },
     {
       "gift": "玫瑰",
       "action": "flower",
-      "line": "谢谢你的玫瑰！我把它插在键盘旁，今天的工位开花啦。",
+      "line": "玫瑰放在键盘旁，本鱼今天的工位也开花啦。",
       "file": "flower.wav",
-      "sha256": "8a4587e531dfd17a8de762a0ed1c7df588fa6970a7396d4b38f8bdf06dc8df75"
+      "sha256": "ad81667e4a88e487d5378a6959e9e2a54f7fc03cba4d941acd421042a16178a4"
     },
     {
       "gift": "墨镜",
       "action": "patrol",
-      "line": "收到墨镜！嘘，老板巡岗，让我装一会儿认真鱼。",
+      "line": "嘘，老板巡岗！本鱼戴上墨镜，装一会儿认真鱼。",
       "file": "patrol.wav",
-      "sha256": "c027d027041b0b5414d7cd65adad03259eb8c0667f0aacce566516bc2a4afea6"
+      "sha256": "1f56963e21873df6625dfe4d096f5ad460c6d3d3047023757868c1a5be0ae137"
     }
   ]
 }

@@ -4,9 +4,9 @@ import { wavDuration } from '../src/voice.mjs';
 
 const store=makeGiftRules();
 const expected=[
-  ['小心心','heart','接住小心心啦！我也比一颗，放进你手心。'],
-  ['玫瑰','flower','谢谢你的玫瑰！我把它插在键盘旁，今天的工位开花啦。'],
-  ['墨镜','patrol','收到墨镜！嘘，老板巡岗，让我装一会儿认真鱼。']
+  ['小心心','heart','接住小心心啦！本鱼也比一颗，放进你手心。'],
+  ['玫瑰','flower','玫瑰放在键盘旁，本鱼今天的工位也开花啦。'],
+  ['墨镜','patrol','嘘，老板巡岗！本鱼戴上墨镜，装一会儿认真鱼。']
 ];
 assert.deepEqual(store.list(),expected.map(([gift,action,line])=>({gift,action,line})));
 assert.equal(store.match('小玫瑰'),null);

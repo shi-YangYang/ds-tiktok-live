@@ -1,6 +1,7 @@
 import {readFileSync, writeFileSync, renameSync, rmSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {cleanAnswer, replyMessages} from './reply-text.mjs';
+import {cleanAnswer, replyMessages, replyEvidence} from './reply-text.mjs';
+import {ReplyQualityError, assertGiftReply, correctionFor} from './reply-quality.mjs';
 
 const defaults={mode:'api',baseUrl:'https://api.deepseek.com',model:'',apiKey:''};
 const visible=({mode,baseUrl,model,apiKey})=>({mode,baseUrl,model,hasKey:!!apiKey});
@@ -56,15 +57,15 @@ async function request(c,path,payload,ms,parentSignal){
     throw new ApiError(signal.aborted?'模型请求超时，请重试':'连接模型服务失败，请检查网络和基础地址');
   }
 }
-async function chat(c,messages,test=false,signal){
-  const payload={model:c.model,messages,stream:false,max_tokens:test?16:192};
+async function chat(c,messages,test=false,signal,repair=false){
+  const payload={model:c.model,messages,stream:false,max_tokens:test?16:repair?512:192};
   // Native DeepSeek thinking consumes the output budget before emitting a spoken answer.
   // Do not send this provider-specific extension to other compatible services.
   if(new URL(c.baseUrl).hostname==='api.deepseek.com')payload.thinking={type:'disabled'};
   const data=await request(c,'chat/completions',payload,test?20000:45000,signal);
-  const answer=data?.choices?.[0]?.message?.content;
-  if(typeof answer!=='string'||!answer.trim()||(c.apiKey&&answer.includes(c.apiKey)))throw new ApiError('模型未返回可用的回复文字');
-  return answer;
+  const choice=data?.choices?.[0],answer=choice?.message?.content;
+  if(typeof answer!=='string'||(test&&!answer.trim())||(c.apiKey&&answer.includes(c.apiKey)))throw new ApiError('模型未返回可用的回复文字');
+  return {text:answer,finishReason:choice.finish_reason};
 }
 export function makeConfiguredBrain(file){
   let saved=defaults,active=null,lastDraft=null,verifiedOnDisk=false;
@@ -126,9 +127,25 @@ export function makeConfiguredBrain(file){
       const c=saved;
       if(!c.model)throw Error('请先在「回复模型」中配置云端 API。');
       try{
-        const answer=cleanAnswer(await chat(c,replyMessages(context),false,signal));
-        if(sameApi(saved,c))markActive({ok:true,error:''});return answer;
-      }catch(e){if(!signal?.aborted&&sameApi(saved,c))markActive({ok:false,error:e.message});throw e;}
+        const messages=replyMessages(context),evidence=replyEvidence(context);
+        for(let attempt=0;attempt<2;attempt++){
+          const result=await chat(c,messages,false,signal,attempt>0);
+          // A valid API response is connection evidence even when its wording is rejected.
+          if(sameApi(saved,c))markActive({ok:true,error:''});
+          try{
+            if(result.finishReason&&result.finishReason!=='stop')
+              throw new ReplyQualityError('incomplete','模型回复未完整结束，已停止发送和播报。');
+            const answer=cleanAnswer(result.text);
+            assertGiftReply(answer,context?.current,evidence);
+            return answer;
+          }catch(e){
+            if(!(e instanceof ReplyQualityError)||attempt===1)throw e;
+            // Same model, one bounded correction only. Never release the rejected draft.
+            // Keep the real-input JSON last; the repair instruction contains no viewer text.
+            messages[0]={...messages[0],content:messages[0].content+'\n'+correctionFor(e.reason)};
+          }
+        }
+      }catch(e){if(!signal?.aborted&&!(e instanceof ReplyQualityError)&&sameApi(saved,c))markActive({ok:false,error:e.message});throw e;}
     }
   };
 }

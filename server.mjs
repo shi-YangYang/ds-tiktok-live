@@ -155,9 +155,13 @@ async function run(program){
       const controller=isProgram?new AbortController():null;
       if(controller)programController=controller;
       const stale=()=>gen!==epoch||(isProgram&&(controller.signal.aborted||!!programGate()));
+      // Capture the desk before the speaking/thinking animation pauses its clock.
+      // Only public stage facts enter the prompt, never the whole application state.
+      const {mode,focusSeconds,breakCount,paused}=shiftState();
+      const stage={mode,focusSeconds,breakCount,paused};
       working={id:q.id,user:q.user,text:q.text,...meta};problem='';broadcast();
       try {
-        const input=isProgram?context.forProgram(q,recentSpoken):context.forReply(q.contextId);
+        const input=isProgram?context.forProgram(q,recentSpoken):{...context.forReply(q.contextId),stage};
         const answer=isGift?q.line:await replies.answer(q,room.state.phase,input,{signal:controller?.signal});
         if(stale())continue;
         if(isProgram&&!autonomy.acceptAnswer(answer))throw Error('本段与最近内容重复，稍后换一个角度。');
