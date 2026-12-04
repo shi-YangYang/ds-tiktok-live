@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {makeCommentQueue} from '../src/comment-queue.mjs';
+import {makeGiftQueue} from '../src/gift-queue.mjs';
+const identity={userId:'9007199254740999',secUid:'sec_fixture',webcastUid:'webcast_fixture',roomSession:'connection-2',platformRoomId:'777'};
+const base={id:'77',user:'海盐',source:'douyin',room:'https://live.douyin.com/123',...identity};
+const comments=makeCommentQueue(()=>0),gifts=makeGiftQueue();
+comments.add({...base,text:'几点下班？'});
+assert.deepEqual(comments.waiting(),[{id:'77',user:'海盐',text:'几点下班？'}]);
+const c=comments.take();for(const key of ['room',...Object.keys(identity)])assert.equal(c[key],base[key]);
+gifts.add({...base,gift:'玫瑰',count:1},{action:'flower',line:'谢谢玫瑰'});
+const view=gifts.waiting()[0];assert(!('userId' in view));assert(!('roomSession' in view));
+const g=gifts.take();for(const key of ['room',...Object.keys(identity)])assert.equal(g[key],base[key]);
+console.log('PASS: chat and gift queues preserve stable user, webcast and room/session identities; viewer-facing waiting lists do not expose them.');

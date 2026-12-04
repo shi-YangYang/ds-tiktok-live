@@ -11,6 +11,7 @@
 - [009 · ds-live、可选显卡加速与直播间监控](spec-009-ds-live/spec.md)
 - [010 · 无人值守的自主内容](spec-010-autonomous-show/spec.md)
 - [011 · 按需准备显卡推理](spec-011-on-demand-gpu/spec.md)
+- [012 · 自动回复直播评论](spec-012-comment-replies/spec.md)
 
 涉及多页联动或改变用户行为时，复制 [_template](_template/) 到 `spec-编号-短名/`，按下面的顺序维护：
 

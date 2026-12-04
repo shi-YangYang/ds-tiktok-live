@@ -50,7 +50,7 @@ try{
       box.insertAdjacentHTML('beforeend',text);
     }
     box.insertAdjacentHTML('beforeend',item('join','海盐','欢迎','data-message-type="WebcastMemberMessage"'));
-    box.insertAdjacentHTML('beforeend',item('chat','小鱼','送出玫瑰'));
+    box.insertAdjacentHTML('beforeend',item('chat','小鱼','送出玫瑰','data-user-id="4444" data-sec-uid="sec_web" data-webcast-uid="webcast_web"'));
     document.querySelector('#GiftMenuLayout').innerHTML='<div data-combo-id="menu">面板送出玫瑰</div>';
     tray.insertAdjacentHTML('beforeend',
       '<div hidden data-message-id="hidden">暗处送出玫瑰</div><div>匿名发言 送出玫瑰</div>'+
@@ -114,6 +114,9 @@ try{
     document.querySelector('#GiftTrayLayout').insertAdjacentHTML('beforeend','<div data-combo-id="late-gift">甲送出玫瑰</div>');
   });
   await until(()=>chats.some(c=>c.id==='late')&&gifts.some(g=>g.id==='late-gift'),'web monitoring keeps its existing DOM intake');
+  assert.equal(chats.find(c=>c.id==='chat').userId,'4444');
+  assert.equal(chats.find(c=>c.id==='chat').secUid,'sec_web');
+  assert.equal(chats.find(c=>c.id==='chat').webcastUid,'webcast_web');
   assert.equal(room.state.phase,'watching');assert.equal(closed[0],false,'end markers must not close visible web monitoring');
   await room.disconnect();assert.equal(room.state.phase,'local');assert.ok(closed[0]);
 

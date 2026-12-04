@@ -76,7 +76,13 @@ Run `npm run main` for a stable local URL. This starts the web service without a
 - Chat and gifts are identified by their source, not by words in the message. Typing “送出玫瑰” is ordinary chat; likes, joins and system notices never enter the reply queue. Unidentified or animation-only gifts may be missed. Access refusals or additional verification stop reception.
 - Local test messages and simulated gifts are disabled until you disconnect. Chat replies play in order, with at most 20 messages queued; messages waiting longer than 90 seconds are skipped. Supported gifts take priority after the current reply finishes. Mentioning a gift in chat does not trigger a reaction.
 
-The console connects to chat; it does not start a broadcast or send a video stream to Douyin.
+### Automatic text replies
+
+Enable **自动文字回复** in **直播间** to mention the viewer and queue the answer as soon as it is generated, without waiting for speech synthesis or playback. Comments are sent serially, at least 3 seconds apart, using the account signed into the dedicated browser in the same room. Speech runs independently; an audio failure does not cancel a submitted comment. The switch is off by default and lasts only for this session; use it in your own room and check the signed-in account. Connect to the room before enabling it. Rehearsal and autonomous topics never post comments. Long answers are shortened to one comment, not split into a burst.
+
+Sending uses the non-public comment endpoint used by Douyin's website, not the comment input box. Settings shows queued, submitted and failed counts. **已提交** means the endpoint confirmed acceptance, not that viewers saw the comment. **结果未确认** means the result is uncertain and does not trigger an automatic retry. An expired session, verification request, platform refusal or unconfirmed native mention stops sending; address the displayed cause before enabling it again. Disconnecting, switching rooms or turning it off cancels queued replies, but cannot retract comments already sent. The platform can change this endpoint; local mock checks do not prove delivery in a live room.
+
+The console does not start a broadcast or send a video stream to Douyin.
 
 ## Credits and licensing
 

@@ -64,25 +64,37 @@ function ackFrame(logId,ext) {
   return Buffer.concat([Buffer.from([16]),encodeVar(num(logId)),lengthField(7,Buffer.from('ack')),
     lengthField(8,ext??Buffer.alloc(0))]);
 }
+// Keep only identity fields needed to reply to an already received message.
+// User.webcast_uid is field 73, distinct from sec_uid (46).
+function replyIdentity(user,common){
+  const identity={},uid=num(user[1])||num(user[1028]),room=num(common[3]);
+  if(uid>0n)identity.userId=String(uid);
+  for(const [field,key] of [[46,'secUid'],[73,'webcastUid']]){
+    const value=str(user[field],512);
+    if(/^[A-Za-z0-9_-]{1,512}$/.test(value))identity[key]=value;
+  }
+  if(room>0n)identity.platformRoomId=String(room);
+  return identity;
+}
 function readEvent(data) {
   const entry=pick(data,[1,2,3]), method=str(entry[1],128);
   if (!['WebcastChatMessage','WebcastGiftMessage','WebcastControlMessage'].includes(method)) return;
   const m=pick(entry[2],[1,2,3,5,6,7,9,11,15,29]);
-  const common=pick(m[1],[2]);
+  const common=pick(m[1],[2,3]);
   const mid=num(entry[3]) || num(common[2]), id=mid ? String(mid) : '';
   if (method==='WebcastControlMessage') return num(m[2])===3n ? {kind:'end',id} : undefined;
   if (method==='WebcastChatMessage') {
-    const user=str(pick(m[2],[3])[3],512).trim(), text=str(m[3],16384).trim();
-    return id && user && text ? {kind:'chat',id,user,text} : undefined;
+    const author=pick(m[2],[1,3,46,73,1028]),user=str(author[3],512).trim(),text=str(m[3],16384).trim();
+    return id && user && text ? {kind:'chat',id,user,text,...replyIdentity(author,common)} : undefined;
   }
-  const giftData=pick(m[15],[5,10,11,16]), giver=pick(m[7],[1,3]);
+  const giftData=pick(m[15],[5,10,11,16]), giver=pick(m[7],[1,3,46,73,1028]);
   const user=str(giver[3],512).trim(), gift=str(giftData[16],512).trim();
   // Combo preview updates are not independent gifts; deliver the final receipt only.
   if ((num(giftData[10])===1n || num(giftData[11])===1n) && num(m[9])!==1n) return;
   const count=Number(num(m[5])||num(m[6])||num(m[29])||1n);
   const group=num(m[11]), who=num(giver[1]), what=num(m[2])||num(giftData[5]);
   const gid=group && who && what ? 'group:'+who+':'+what+':'+group : id;
-  return gid && user && gift && count>=1 && count<=99999 ? {kind:'gift',id:gid,user,gift,count} : undefined;
+  return gid && user && gift && count>=1 && count<=99999 ? {kind:'gift',id:gid,user,gift,count,...replyIdentity(giver,common)} : undefined;
 }
 
 export function decodeFrame(data) {

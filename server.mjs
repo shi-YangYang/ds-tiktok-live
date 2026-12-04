@@ -16,6 +16,7 @@ import { makeShift } from './src/shift.mjs';
 import { makeGiftQueue,giftDescription } from './src/gift-queue.mjs';
 import { makeGiftRules } from './src/gift-rules.mjs';
 import { makeCommentQueue } from './src/comment-queue.mjs';
+import { makeCommentReplies } from './src/comment-replies.mjs';
 import { makeAutonomy } from './src/autonomy.mjs';
 import { resourceInventory } from './src/resources.mjs';
 import {makeDirectLogin} from './src/direct-login.mjs';
@@ -53,7 +54,8 @@ const rules=makeGiftRules(), autonomy=makeAutonomy({file:join(runtime,'autonomy-
 const audioClients=new Map(),recentSpoken=[];
 let programController=null,programPlayback=null,voiceWasReady=false,voiceRecovering=false,voiceRetryAt=0,voiceRetries=0;
 let active=null,last=null,working=null,busy=false,problem='',epoch=0,context;
-let shuttingDown=false;
+let shuttingDown=false,commentReplies;
+const replyRoom=()=>({room:room.state.url,roomSession:room.sessionToken?.()||'',connected:['waiting','watching'].includes(room.state.phase)});
 const counts={answered:0,failed:0,giftAnswered:0,giftFailed:0,programAnswered:0,programFailed:0};
 function audibleStage(){return [...audioClients.values()].some(c=>c.ready&&Date.now()-c.at<15000);}
 function programSourceReady(){
@@ -102,22 +104,24 @@ function state(){
     line:slot.line,action:slot.action,phase:working||Date.now()<active.startAt?'preparing':'playing'}:null;
   const guide=rules.list().map(({gift,action})=>({gift,action}));
   return {setup:setup.state,shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:replies.state(room.state.phase),voice:voice.state,
-    autonomy:autonomyState(),counts:{...counts,accepted:queue.accepted,skipped:queue.skipped,repeated:queue.repeated},pending:waiting.length,waiting,working,turn:active,last,problem};
+    autonomy:autonomyState(),commentReplies:commentReplies?.state??{enabled:false,phase:'disabled',pending:0,sent:0,failed:0,detail:''},counts:{...counts,accepted:queue.accepted,skipped:queue.skipped,repeated:queue.repeated},pending:waiting.length,waiting,working,turn:active,last,problem};
 }
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
 // A single DOM reader owns the browser and serializes profile handoff between modes.
 const room=makeRoom(runtime,()=>{
   if(['error','closed'].includes(room.state.phase))gifts.clear();
+  commentReplies?.syncRoom();
   if(!programSourceReady())cancelUnplayedProgram(true);
   broadcast();
 },enqueue,receiveGift,{backgroundLogin:makeDirectLogin(runtime,{profileFor:monitorProfile})});
+commentReplies=makeCommentReplies({send:(q,text,options)=>room.sendReply(q,text,options),current:replyRoom,changed:broadcast});
 const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()].slice(0,n).join('');
 function enqueue(raw){
   const text=clean(raw.text,140),user=clean(raw.user,32)||'小听众',id=clean(raw.id,120)||randomUUID();
   if(!text)throw Error('弹幕不能为空');
   if(shuttingDown)return {accepted:false,reason:'closed',id};
   const contextId=context.incoming({type:'chat',id,username:user,content:text});
-  if(contextId===null||!queue.add({source:raw.source,room:raw.room,id,user,text,contextId}))return {accepted:false,reason:'duplicate',id};
+  if(contextId===null||!queue.add({source:raw.source,room:raw.room,userId:raw.userId,secUid:raw.secUid,webcastUid:raw.webcastUid,roomSession:raw.roomSession,platformRoomId:raw.platformRoomId,id,user,text,contextId}))return {accepted:false,reason:'duplicate',id};
   cancelUnplayedProgram();
   // An idle worker claims the head synchronously before publishing the first snapshot.
   if(busy)broadcast();else void run();
@@ -130,12 +134,12 @@ function receiveGift(raw){
   const text=giftDescription(gift,count);
   const contextId=context.incoming({type:'gift',id,username:user,content:text,gift,count});
   if(contextId===null)return {accepted:false,reason:'duplicate',id};
-  const receipt=gifts.add({source:raw.source,room:raw.room,id,user,gift,count,contextId},rules.match(gift));
+  const receipt=gifts.add({source:raw.source,room:raw.room,userId:raw.userId,secUid:raw.secUid,webcastUid:raw.webcastUid,roomSession:raw.roomSession,platformRoomId:raw.platformRoomId,id,user,gift,count,contextId},rules.match(gift));
   if(receipt.accepted){cancelUnplayedProgram();if(busy)broadcast();else void run();}
   return receipt;
 }
 function reset(){
-  epoch++;cancelUnplayedProgram();autonomy.reset();recentSpoken.length=0;programPlayback=null;
+  epoch++;commentReplies.reset();cancelUnplayedProgram();autonomy.reset();recentSpoken.length=0;programPlayback=null;
   gifts.clear();queue.clear();audio.clear();active=null;last=null;working=null;problem='';context.reset();broadcast();
 }
 async function run(program){
@@ -145,6 +149,7 @@ async function run(program){
     for(let q;(q=gifts.take()||queue.take()||program);){
       if(q===program)program=null;
       const gen=epoch,isProgram=q.kind==='program',isGift=q.kind==='gift';
+      const textTicket=commentReplies.claim(q);
       const meta=isGift?{kind:'gift',gift:q.gift,count:q.count,action:q.action,line:q.line}:
         isProgram?{kind:'program',topic:q.text}:{kind:'chat'};
       const controller=isProgram?new AbortController():null;
@@ -156,6 +161,7 @@ async function run(program){
         const answer=isGift?q.line:await replies.answer(q,room.state.phase,input,{signal:controller?.signal});
         if(stale())continue;
         if(isProgram&&!autonomy.acceptAnswer(answer))throw Error('本段与最近内容重复，稍后换一个角度。');
+        commentReplies.answerReady(textTicket,answer);
         const {buffer,duration,voice:voiceInfo,computeMs}=isGift?await rules.audioFor(q.gift):await voice.speak(answer);
         if(stale())continue;
         const key=randomUUID();audio.set(key,buffer);while(audio.size>6)audio.delete(audio.keys().next().value);
@@ -248,6 +254,7 @@ const server=http.createServer(async(req,res)=>{
       });return;
     }
     if(req.method==='GET' && path==='/api/autonomy')return json(autonomyState());
+    if(req.method==='GET' && path==='/api/comment-replies')return json(commentReplies.state);
     if(req.method==='GET' && path==='/api/model-settings')return json(brain.settings());
     if(path==='/api/gift-rules'){
       if(req.method==='GET')return json({rules:rules.list()});
@@ -288,6 +295,7 @@ const server=http.createServer(async(req,res)=>{
         }
         return json({ok:true});
       }
+      if(path==='/api/comment-replies')return json(commentReplies.configure(data));
       if(path==='/api/autonomy'){
         if(data.rehearsal===true&&room.state.phase!=='local')return json({error:'连接直播间后不可开启本机试播'},409);
         autonomy.configure(data);if(programGate())cancelUnplayedProgram();broadcast();return json(autonomyState());
@@ -370,7 +378,7 @@ const heartbeat=setInterval(()=>{
 },1000);heartbeat.unref();
 process.once('exit',()=>context?.close());
 async function shutdown(){
-  if(shuttingDown)return;shuttingDown=true;epoch++;cancelUnplayedProgram();autonomy.reset();audioClients.clear();gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();downloader?.stop();
+  if(shuttingDown)return;shuttingDown=true;epoch++;commentReplies.close();cancelUnplayedProgram();autonomy.reset();audioClients.clear();gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();downloader?.stop();
   stages.clear();shiftState();shift.save();voice.close();await room.disconnect().catch(()=>{});process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);

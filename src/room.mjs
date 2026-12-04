@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import {monitorProfile} from './monitor-profile.mjs';
 import {observeRoomStream} from './room-stream-observer.mjs';
 import {prepareBackgroundPage} from './background-browser.mjs';
+import {makeRoomCommentAPI} from './room-comment-api.mjs';
 export function roomURL(value) {
   const v=String(value||'').trim();
   if (!/^\d{1,24}$/.test(v) && !/^https:\/\/live\.douyin\.com\//i.test(v)) throw Error('请输入 live.douyin.com 的直播间公开链接或数字房间号');
@@ -70,6 +71,24 @@ export function observeChat(background=false) {
   const giftNameSel='[data-gift-name],[data-e2e="gift-name"],[class*="gift-name"],img[data-e2e="gift-icon"][alt]';
   const chatMarkup=[rowSel,bodySel,nickSel,chatBox].join(',');
   let activeGifts=new Set();const knownIds=new Set(),recentGifts=new Map();
+  function replyIdentity(author,row){
+    const out={},link=author?.closest('a[href*="/user/"]')||author?.querySelector('a[href*="/user/"]');
+    // Read platform-owned author attributes, never parse IDs from chat text.
+    const sources=[author,author?.parentElement===row?null:author?.parentElement,row].filter(Boolean);
+    for(const [names,key,pattern] of [
+      [['data-user-id','data-uid','data-user-id-str'],'userId',/^[1-9]\d{0,24}$/],
+      [['data-sec-uid'],'secUid',/^[A-Za-z0-9_-]{1,512}$/],
+      [['data-webcast-uid'],'webcastUid',/^[A-Za-z0-9_-]{1,512}$/]
+    ])for(const source of sources){
+      const value=names.map(name=>source.getAttribute(name)).find(x=>pattern.test(x||''));
+      if(value){out[key]=value;break;}
+    }
+    if(!out.secUid&&link)try{
+      const url=new URL(link.getAttribute('href'),location.href),value=url.pathname.match(/^\/user\/([A-Za-z0-9_-]{1,512})\/?$/)?.[1];
+      if(url.origin==='https://www.douyin.com'&&value)out.secUid=value;
+    }catch{}
+    return out;
+  }
   function receipt(el){
     const pick=sel=>el.matches(sel)?el:el.querySelector(sel);
     const sender=pick(senderSel),name=pick(giftNameSel);
@@ -95,7 +114,7 @@ export function observeChat(background=false) {
       count=Number(suffix?.[1]??quantity?.[1]??1);
     }
     if(!/^[^：:]{1,48}$/u.test(user)||!/^[^：:×]{1,32}$/u.test(gift)||!Number.isSafeInteger(count)||count<1||count>99999)return;
-    return {id:idOf(el),user,gift,count};
+    return {id:idOf(el),user,gift,count,...replyIdentity(sender,el)};
   }
   function scanGifts(backlog=false){
     if(!tray||blocked||tray.closest(chatMarkup))return;
@@ -106,7 +125,7 @@ export function observeChat(background=false) {
       if(!g){for(const child of el.children)visit(child);return;}
       const {id,user,gift,count}=g,signature=JSON.stringify([user,gift]),key=id?'id:'+id:signature,last=recentGifts.get(signature);
       const repeat=id?knownIds.has(id):activeGifts.has(key)||(count>1&&last&&count>=last.count&&now-last.at<5000);
-      if(!backlog&&!next.has(key)&&!repeat)send({kind:'gift',id:id||prefix+'-gift-'+(++local),user,gift,count});
+      if(!backlog&&!next.has(key)&&!repeat)send({...g,kind:'gift',id:id||prefix+'-gift-'+(++local),user,gift,count});
       next.add(key);
       if(id){knownIds.add(id);if(knownIds.size>512)knownIds.delete(knownIds.values().next().value);}
       recentGifts.delete(signature);recentGifts.set(signature,{at:now,count});if(recentGifts.size>256)recentGifts.delete(recentGifts.keys().next().value);
@@ -166,7 +185,7 @@ export function observeChat(background=false) {
       chatIds.add(id);if(chatIds.size>4096)chatIds.delete(chatIds.values().next().value);
     }
     if(history)decisions.historyRows++;else decisions.deliveredRows++;
-    return {kind:'chat',id:id||prefix+'-'+(++local),user,text:body};
+    return {kind:'chat',id:id||prefix+'-'+(++local),user,text:body,...replyIdentity(nick,row)};
   }
   function ended(){
     const videos=[...document.getElementsByTagName('video')].filter(shown);
@@ -326,9 +345,10 @@ export function findBrowser(){
 }
 export const chromePath=findBrowser();
 const openMonitor=(options,profile)=>chromium.launchPersistentContext(profile,options);
-export function makeRoom(runtime,emit,onChat,onGift,{launch=openMonitor,mode:defaultMode='web',listTimeoutMs=30000,backgroundLogin,prepareBackground=prepareBackgroundPage}={}) {
+export function makeRoom(runtime,emit,onChat,onGift,{launch=openMonitor,mode:defaultMode='web',listTimeoutMs=30000,backgroundLogin,prepareBackground=prepareBackgroundPage,commentFactory=makeRoomCommentAPI}={}) {
   const fresh=(mode='web')=>({mode,phase:'local',url:'',received:0,giftReceived:0,chatVisible:false,detail:'未连接直播间'});
-  let ctx,serial=0,info=fresh(),handoff=Promise.resolve(),timer,pendingAuth;
+  let ctx,serial=0,info=fresh(),handoff=Promise.resolve(),timer,pendingAuth,commentAPI;
+  const disposeComments=()=>{commentAPI?.dispose();commentAPI=null;};
   const set=patch=>{info={...info,...patch};emit();};
   const close=c=>c?.close().catch(()=>{});
   // Chromium permits only one owner of a profile, including when a pending
@@ -342,7 +362,7 @@ export function makeRoom(runtime,emit,onChat,onGift,{launch=openMonitor,mode:def
     return ticket.result.catch(()=>{});
   }
   async function disconnect(){
-    ++serial;clearTimer();const old=ctx;ctx=null;
+    ++serial;disposeComments();clearTimer();const old=ctx;ctx=null;
     const drain=cancelAuth();info=fresh();emit();
     if(old)await sequence(()=>close(old));
     await drain;
@@ -353,7 +373,7 @@ export function makeRoom(runtime,emit,onChat,onGift,{launch=openMonitor,mode:def
   function connect(value,mode=defaultMode){return begin(value,mode,false);}
   async function begin(value,mode,forceInteractive) {
     if(!['web','background'].includes(mode))throw Error('请选择网页监控或后台监控。');
-    const url=roomURL(value),my=++serial,previous=ctx;ctx=null;clearTimer();
+    const url=roomURL(value),my=++serial,previous=ctx;ctx=null;disposeComments();clearTimer();
     const resumed=info.phase==='login_ready' && info.mode===mode && info.url===url;
     const drain=cancelAuth(),hidden=mode==='background',label=hidden?'后台监控':'网页监控';
     const active=()=>my===serial,matches=u=>{try{return roomURL(u)===url;}catch{return false;}};
@@ -361,7 +381,7 @@ export function makeRoom(runtime,emit,onChat,onGift,{launch=openMonitor,mode:def
     let c,page,problem='',closing,disposeStream=()=>{};
     function finish(patch,message=''){
       if(!active())return closing;
-      problem=message;disposeStream();++serial;ctx=null;clearTimer();
+      problem=message;disposeStream();++serial;disposeComments();ctx=null;clearTimer();
       closing=sequence(()=>close(c));set(patch);return closing;
     }
     const fail=(detail,phase='error')=>finish({phase,detail},detail);
@@ -390,10 +410,13 @@ export function makeRoom(runtime,emit,onChat,onGift,{launch=openMonitor,mode:def
         if(!['chat','gift'].includes(e?.kind)||typeof e.id!=='string'||!e.id||typeof e.user!=='string'||!e.user.trim())return;
         if(e.kind==='gift'&&(typeof e.gift!=='string'||!e.gift.trim()||!Number.isInteger(e.count)||e.count<1||e.count>99999))return;
         if(e.kind==='chat'&&(typeof e.text!=='string'||!e.text.trim()))return;
+        commentAPI?.observe?.(e);
+        if(commentAPI?.isOwn(e))return;
         const key=e.kind+':'+e.id;if(ids.has(key))return;
         ids.add(key);if(ids.size>4096)ids.delete(ids.values().next().value);
         if(hidden)clearTimer();
-        const payload={source:'douyin',room:url,id:e.id,user:e.user};
+        const payload={source:'douyin',room:url,roomSession:String(my),id:e.id,user:e.user};
+        for(const field of ['userId','secUid','webcastUid','platformRoomId'])if(e[field])payload[field]=e[field];
         if(e.kind==='gift'){set({phase:'watching',giftReceived:info.giftReceived+1,detail:'已收到平台礼物通知。'});onGift?.({...payload,gift:e.gift,count:e.count});}
         else{set({phase:'watching',received:info.received+1,detail:'正在读取直播间弹幕。'});onChat({...payload,text:e.text});}
     }
@@ -430,9 +453,10 @@ export function makeRoom(runtime,emit,onChat,onGift,{launch=openMonitor,mode:def
       });
       if(!c||!active())return;
       page=c.pages()[0]||await c.newPage();
+      commentAPI=commentFactory(page,url,{isActive:active});
       if(hidden)await prepareBackground(page);
       if(!active()){await close(c);return;}
-      c.on('close',()=>{disposeStream();if(active()){++serial;ctx=null;clearTimer();set({phase:'closed',detail:label+'已关闭。'});}});
+      c.on('close',()=>{disposeStream();if(active()){++serial;disposeComments();ctx=null;clearTimer();set({phase:'closed',detail:label+'已关闭。'});}});
       page.on('close',()=>{if(active())void fail('直播间页面已关闭。','closed');});
       page.on('crash',()=>{if(active())void fail('直播间页面异常退出。');});
       if(hidden){
@@ -505,5 +529,13 @@ export function makeRoom(runtime,emit,onChat,onGift,{launch=openMonitor,mode:def
       await fail(message);throw Error(message);
     }
   }
-  return {get state(){return info;},connect,disconnect,recheckLogin};
+  return {get state(){return info;},connect,disconnect,recheckLogin,
+    sessionToken:()=>String(serial),isOwn:event=>!!commentAPI?.isOwn(event),
+    async sendReply(message,text,options={}){
+      if(!commentAPI||!ctx||!['waiting','watching'].includes(info.phase)||message.source!=='douyin'||
+         message.room!==info.url||message.roomSession!==String(serial))throw Error('直播间已变化，本条文字回复已取消。');
+      return commentAPI.send({userId:message.userId,secUid:message.secUid,webcastUid:message.webcastUid,platformRoomId:message.platformRoomId,
+        user:message.user,text,sourceMessageId:message.id},options);
+    }
+  };
 }

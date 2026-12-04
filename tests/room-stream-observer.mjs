@@ -59,7 +59,7 @@ function clean(t){
 {
   const t=setup();t.socket.receive(chat(1,'送出小心心'),gift(2),like(3),chat(1,'重复'));
   await tick();
-  assert.deepEqual(t.events,[{kind:'chat',id:'1',user:'观众',text:'送出小心心'},{kind:'gift',id:'2',user:'观众',gift:'小心心',count:2}]);
+  assert.deepEqual(t.events,[{kind:'chat',id:'1',user:'观众',text:'送出小心心'},{kind:'gift',id:'2',user:'观众',gift:'小心心',count:2,userId:'99'}]);
   t.socket.receive(chat(1),gift(2),chat(4,'送出小心心'));await tick();
   assert.equal(t.events.length,3);assert.equal(t.events[2].id,'4');assert.equal(t.page.peak,1);
   clean(t);

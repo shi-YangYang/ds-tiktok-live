@@ -17,6 +17,7 @@ async function json(route, data) {
   return result;
 }
 export const api = {
+  commentReplies: data => json('comment-replies', data),
   autonomy: data => json('autonomy', data),
   connect: (url, mode) => json('connect', {url, mode}),
   checkBackgroundLogin: url => json('background-login/check', {url}),

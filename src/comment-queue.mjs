@@ -14,7 +14,7 @@ export function makeCommentQueue(now=Date.now){
     skipped+=n;return n;
   }
   return {
-    add({id,user,text,source,room,contextId}){
+    add({id,user,text,source,room,contextId,userId,secUid,webcastUid,roomSession,platformRoomId}){
       const key=JSON.stringify([source,room||'',id]);
       if(seen.has(key))return false;
       seen.add(key);if(seen.size>RECENT_IDS)seen.delete(seen.values().next().value);
@@ -23,7 +23,7 @@ export function makeCommentQueue(now=Date.now){
       if(normalized&&recent.has(content)){repeated++;return false;}
       if(normalized){recent.set(content,now());if(recent.size>RECENT_IDS)recent.delete(recent.keys().next().value);}
       if(entries.length===MAX_WAITING){entries.shift();skipped++;}
-      entries.push({id,user,text,source,contextId,at:now()});accepted++;return true;
+      entries.push({id,user,text,source,room,contextId,...(userId?{userId}:{}),...(secUid?{secUid}:{}),...(webcastUid?{webcastUid}:{}),...(roomSession?{roomSession}:{}),...(platformRoomId?{platformRoomId}:{}),at:now()});accepted++;return true;
     },
     take(){expire();return entries.shift();},
     waiting(){expire();return entries.map(({id,user,text})=>({id,user,text}));},

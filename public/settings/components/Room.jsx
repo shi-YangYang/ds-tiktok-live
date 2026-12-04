@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {App, Badge, Button, Form, Input, Radio} from 'antd';
+import {App, Badge, Button, Form, Input, Radio, Switch} from 'antd';
 import {Bookmark, Hash, Link2} from 'lucide-react';
 import {api} from '../services/api';
 import {settingsView} from '../services/desktop';
@@ -46,6 +46,30 @@ function roomStatus(online, room) {
     return [label,tone,[id && '房间 ' + id,readStats || '弹幕 ' + received + ' 条','礼物 ' + giftReceived + ' 条'].filter(Boolean).join(' · ')];
   }
   return [label,tone,room.detail || ''];
+}
+const replyPhases = {
+  disabled: ['未开启','default'], idle: ['等待回答生成','default'], waiting: ['等待发送','processing'],
+  sending: ['发送中','processing'], sent: ['已提交','success'], error: ['发送已停止','error'], unknown: ['结果未确认','warning']
+};
+function CommentReplies({live}) {
+  const status=live.snapshot?.commentReplies, enabled=status?.enabled===true;
+  const connected=['waiting','watching'].includes(live.snapshot?.room?.phase);
+  const [label,tone]=replyPhases[status?.phase] || replyPhases[enabled?'idle':'disabled'];
+  const count=n=>Number.isSafeInteger(n)&&n>=0?n:0;
+  return <section className="resource-section" aria-labelledby="comment-replies-heading">
+    <div className="resource-heading">
+      <h3 id="comment-replies-heading">自动文字回复</h3>
+      <Switch id="comment-replies" aria-labelledby="comment-replies-heading" checked={enabled}
+        loading={live.busy==='comment-replies'} disabled={!live.online||!!live.busy||(!connected&&!enabled)}
+        onChange={value=>void live.run('comment-replies',()=>api.commentReplies({enabled:value}))}/>
+    </div>
+    <p className="quiet">{connected?'回答生成后，以登录账号在当前直播间艾特观众并发送。仅本场开启。':'连接直播间后开启；回答生成后自动艾特观众并发送，不等播音。'}</p>
+    <div className="actions" role="status" aria-live="polite">
+      <Badge status={tone} text={label}/>
+      <span className="quiet">已提交 {count(status?.sent)} 条 · 待发 {count(status?.pending)} 条{count(status?.failed)>0?' · 失败 '+count(status.failed)+' 条':''}</span>
+    </div>
+    {status?.detail&&<p className={['error','unknown'].includes(status.phase)?'resource-error':'quiet'}>{status.detail}</p>}
+  </section>;
 }
 export function Room({live}) {
   const {message} = App.useApp(), invalid = useValidation();
@@ -114,5 +138,6 @@ export function Room({live}) {
     {memory && <div className="saved-room"><span>已记住房间 {memory.split('/').filter(Boolean).at(-1)}</span><Button id="forget-room" type="link" size="small"
       disabled={!online||!!busy} onClick={()=>remember(true)}>清除记录</Button></div>}
     {online && <p className="quiet room-detail" role="status">{detail || (source==='web'?'连接后打开直播间浏览器窗口。':'后台监控前会检查登录；需要登录时会打开抖音窗口。')}</p>}
+    <CommentReplies live={live}/>
   </Panel>;
 }

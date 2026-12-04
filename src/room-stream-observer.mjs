@@ -120,6 +120,7 @@ export function observeRoomStream(page,room,{isActive=()=>true,onEvent,onStop=()
         const bytes=Buffer.byteLength(e.user)+Buffer.byteLength(e.text??e.gift)+Buffer.byteLength(e.id);
         if(queue.length>=maxEvents||queuedBytes+bytes>maxBytes){error('直播消息积压，后台消息监控已停止。');return;}
         const event=e.kind==='chat'?{kind:'chat',id:e.id,user:e.user,text:e.text}:{kind:'gift',id:e.id,user:e.user,gift:e.gift,count:e.count};
+        for(const field of ['userId','secUid','webcastUid','platformRoomId'])if(e[field])event[field]=e[field];
         queue.push({event,key,bytes,socket,at:Date.now()});queuedBytes+=bytes;queuedIds.add(key);
       }
       void drain();

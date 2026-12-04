@@ -16,7 +16,7 @@ function varint(value){let n=BigInt(value);const out=[];while(n>127n){out.push(N
 const int=(tag,value)=>cat(varint(tag*8),varint(value));
 const bytes=(tag,value)=>{const b=Buffer.from(value);return cat(varint(tag*8+2),varint(b.length),b);};
 const entry=(kind,id,payload)=>bytes(1,cat(bytes(1,kind),bytes(2,payload),int(3,id)));
-const user=bytes(3,'海盐');
+const user=cat(int(1,9007199254740999n),bytes(3,'海盐'),bytes(46,'sec_fixture'),bytes(73,'webcast_fixture'));
 const chat=(id,text)=>entry('WebcastChatMessage',id,cat(bytes(2,user),bytes(3,text)));
 const gift=id=>entry('WebcastGiftMessage',id,cat(bytes(7,user),int(5,3),int(9,1),bytes(15,bytes(16,'玫瑰'))));
 const like=id=>entry('WebcastLikeMessage',id,int(2,100));
@@ -64,9 +64,11 @@ class Context extends EventEmitter {
   async close(){if(this.closed)return;this.closed=true;this.page.closed=true;this.page.emit('close');this.emit('close');}
 }
 
-const context=new Context(),page=context.page,chats=[],gifts=[];
+const context=new Context(),page=context.page,chats=[],gifts=[],sent=[];let senderDisposed=0;
 const room=makeRoom('',()=>{},m=>chats.push(m),m=>gifts.push(m),{
-  mode:'background',prepareBackground:async()=>{},launch:async options=>{assert.equal(options.headless,true);assert.equal(options.acceptDownloads,false);return context;}
+  mode:'background',prepareBackground:async()=>{},
+  commentFactory:()=>({observe(){},isOwn:e=>e.id==='999',dispose(){senderDisposed++;},
+    async send(target){sent.push(target);return {phase:'sent',messageId:'500'};}}),launch:async options=>{assert.equal(options.headless,true);assert.equal(options.acceptDownloads,false);return context;}
 });
 const counts=()=>({chats:chats.length,gifts:gifts.length,received:room.state.received,giftReceived:room.state.giftReceived});
 try{
@@ -74,6 +76,14 @@ try{
   assert.equal(room.state.domRows,0);assert.equal(room.state.chatVisible,false);
   page.socket.receive(chat(11,'送出玫瑰'),gift(22),like(33),chat(11,'重复弹幕'));
   await tick();const native=counts();
+  assert.equal(chats[0].userId,'9007199254740999');
+  assert.equal(chats[0].secUid,'sec_fixture');assert.equal(chats[0].webcastUid,'webcast_fixture');
+  assert.equal(chats[0].roomSession,room.sessionToken());assert.equal(gifts[0].userId,'9007199254740999');
+  const receipt=await room.sendReply(chats[0],'同一份答案');assert.equal(receipt.messageId,'500');
+  assert.deepEqual(sent,[{userId:'9007199254740999',secUid:'sec_fixture',webcastUid:'webcast_fixture',platformRoomId:undefined,user:'海盐',text:'同一份答案',sourceMessageId:'11'}]);
+  await assert.rejects(room.sendReply({...chats[0],roomSession:'stale'},'不要发送'),/已变化/);
+  await assert.rejects(room.sendReply({...chats[0],room:'https://live.douyin.com/987'},'不要发送'),/已变化/);
+  page.socket.receive(chat(999,'自己的回复回显'));await tick();assert.deepEqual(counts(),native);
 
   await page.dom({kind:'chat',id:'dom-chat',user:'页面内容',text:'不是平台消息'});
   await page.dom({kind:'gift',id:'dom-gift',user:'页面内容',gift:'玫瑰',count:1});
@@ -82,6 +92,7 @@ try{
   await tick();const afterDuplicates=counts();
 
   await room.disconnect();
+  assert.equal(senderDisposed,1);await assert.rejects(room.sendReply(chats[0],'已断开不要发'),/已变化/);assert.equal(sent.length,1);
   page.socket.receive(chat(44,'断开后的弹幕'),gift(55));
   await page.dom({kind:'chat',id:'late-dom',user:'页面内容',text:'断开后'});
   await tick();
@@ -100,5 +111,5 @@ try{
     {id:'22',user:'海盐',gift:'玫瑰',count:3,source:'douyin',room:roomURL}
   ]);
   assert.equal(page.socket.listenerCount('framereceived'),0,'disconnect removes native intake listeners');
-  console.log('PASS room-native-intake: actual makeRoom, empty DOM native chat/gift, no DOM intake, dedup, no likes, disconnect; zero network IO');
+  console.log('PASS room-native-intake: actual makeRoom, empty DOM native chat/gift, no DOM intake, dedup, no likes, disconnect, stable reply identity, room-scoped send and self-echo filter; zero network IO');
 }finally{await room.disconnect();}
