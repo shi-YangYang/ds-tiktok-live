@@ -5,7 +5,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { bundledWindows as bundled } from './desktop-setup.mjs';
+import { bundledDesktop as bundled } from './desktop-setup.mjs';
 export function wavDuration(buf) {
   if (buf.toString('ascii',0,4) !== 'RIFF' || buf.toString('ascii',8,12) !== 'WAVE') throw Error('播音文件格式错误');
   let rate = 0, bytes = 0;
@@ -29,7 +29,8 @@ export function voiceEnvReady(base,runtime){
   try{
     const home=realpathSync.native(join(base,'python')),stamp=JSON.parse(readFileSync(join(voiceEnv(runtime),'.whale-python.json'),'utf8'));
     const revision=readFileSync(join(home,'runtime-id.txt'),'ascii').trim();
-    return existsSync(join(home,'python.exe'))&&/^[0-9a-f]{64}$/.test(revision)&&stamp.home.toLowerCase()===home.toLowerCase()&&stamp.revision===revision;
+    const sameHome=process.platform==='win32'?stamp.home.toLowerCase()===home.toLowerCase():stamp.home===home;
+    return existsSync(join(home,process.platform==='win32'?'python.exe':'bin/python3'))&&/^[0-9a-f]{64}$/.test(revision)&&sameHome&&stamp.revision===revision;
   }catch{return false;}
 }
 const failure=(message,deviceFailure=false)=>Object.assign(Error(message),{deviceFailure});

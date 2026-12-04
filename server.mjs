@@ -1,6 +1,8 @@
 import http from 'node:http';
+import {makeOfficialCli} from './src/official-cli.mjs';
+import {officialCliHttp} from './src/official-cli-http.mjs';
 import { createInterface } from 'node:readline';
-import { bundledWindows,makeDesktopSetup } from './src/desktop-setup.mjs';
+import { bundledDesktop,bundledWindows,makeDesktopSetup } from './src/desktop-setup.mjs';
 import { pruneLegacyChat } from './src/prune-legacy-chat.mjs';
 import { fileURLToPath } from 'node:url';
 import { join, basename, resolve } from 'node:path';
@@ -13,6 +15,7 @@ import { makeReplyRouter } from './src/reply-router.mjs';
 import { makeLiveContext } from './src/live-context.mjs';
 import { makeRoom,roomURL,findBrowser } from './src/room.mjs';
 import { makeShift } from './src/shift.mjs';
+import { makeDeskStory } from './src/desk-story.mjs';
 import { makeGiftQueue,giftDescription } from './src/gift-queue.mjs';
 import { makeGiftRules } from './src/gift-rules.mjs';
 import { makeCommentQueue } from './src/comment-queue.mjs';
@@ -25,6 +28,7 @@ import { makeSourceVoiceInstall } from './src/source-voice-install.mjs';
 import { makeGentleVoice,voiceEnvReady } from './src/voice.mjs';
 const base=fileURLToPath(new URL('./',import.meta.url));
 const runtime=resolve(process.env.FISH_RUNTIME||join(base,'.runtime'));await mkdir(runtime,{recursive:true});
+const official=makeOfficialCli({runtime}),officialHttp=officialCliHttp(official);
 const desktop=process.env.FISH_DESKTOP==='1',listenPort=Number(process.env.FISH_PORT||17871);
 let port,origin;
 const savedRoom=join(runtime,'remembered-room.json');
@@ -46,9 +50,10 @@ const replies=makeReplyRouter(brain,sourceEntry
   ? (await import('./scripts/dev-trial-reply.mjs')).developmentReply : undefined);
 const voice=makeGentleVoice(base,runtime,broadcast,()=>setup.state.phase==='installing');
 const setup=makeDesktopSetup({inventory:desktopStatus,voice,changed:broadcast});
-const installMode=bundledWindows?'desktop':sourceEntry||!desktop?'source':'manual';
-const downloader=installMode==='source'?makeSourceVoiceInstall(base,runtime,(line,detail)=>setup.signal(line,detail)):null;
+const installMode=bundledWindows?'desktop':bundledDesktop?'managed':sourceEntry||!desktop?'source':'manual';
+const downloader=['source','managed'].includes(installMode)?makeSourceVoiceInstall(base,runtime,(line,detail)=>setup.signal(line,detail),{bundled:installMode==='managed'}):null;
 const shift=makeShift(join(runtime,'desk-shift.json')), stages=new Set();
+const deskStory=makeDeskStory(join(runtime,'desk-story.json'));let storySnapshot;
 const listeners=new Set(), audio=new Map(), queue=makeCommentQueue(), gifts=makeGiftQueue();
 const rules=makeGiftRules(), autonomy=makeAutonomy({file:join(runtime,'autonomy-settings.json')});
 const audioClients=new Map(),recentSpoken=[];
@@ -96,14 +101,24 @@ async function recoverVoice(){
   finally{voiceRecovering=false;broadcast();}
 }
 
-function shiftState(){return shift.update(stages.size>0 && !working && !active);}
+function shiftState(){
+  const running=stages.size>0 && !working && !active;
+  const desk=shift.update(running);
+  storySnapshot=deskStory.update({running,shift:desk});
+  return desk;
+}
+function storyFacts(){
+  const {task,patrol}=storySnapshot;
+  return {task:{title:task.title,phase:task.phase,stepTitle:task.stepTitle,completed:task.completed,total:task.total},
+    patrol:{phase:patrol.phase,outcome:patrol.outcome,title:patrol.title,detail:patrol.detail}};
+}
 function state(){
   const waiting=queue.waiting(),desk=shiftState();
   const slot=working?.kind==='gift'?working:active?.kind==='gift'?active:null;
   const currentGift=slot?{id:slot.commentId??slot.id,user:slot.user,gift:slot.gift,count:slot.count,
     line:slot.line,action:slot.action,phase:working||Date.now()<active.startAt?'preparing':'playing'}:null;
   const guide=rules.list().map(({gift,action})=>({gift,action}));
-  return {setup:setup.state,shift:desk,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:replies.state(room.state.phase),voice:voice.state,
+  return {setup:setup.state,shift:desk,story:storySnapshot,gift:{waiting:gifts.waiting(),active:currentGift,guide},room:room.state,brain:replies.state(room.state.phase),voice:voice.state,
     autonomy:autonomyState(),commentReplies:commentReplies?.state??{enabled:false,phase:'disabled',pending:0,sent:0,failed:0,detail:''},counts:{...counts,accepted:queue.accepted,skipped:queue.skipped,repeated:queue.repeated},pending:waiting.length,waiting,working,turn:active,last,problem};
 }
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
@@ -158,10 +173,10 @@ async function run(program){
       // Capture the desk before the speaking/thinking animation pauses its clock.
       // Only public stage facts enter the prompt, never the whole application state.
       const {mode,focusSeconds,breakCount,paused}=shiftState();
-      const stage={mode,focusSeconds,breakCount,paused};
+      const stage={mode,focusSeconds,breakCount,paused,story:storyFacts()};
       working={id:q.id,user:q.user,text:q.text,...meta};problem='';broadcast();
       try {
-        const input=isProgram?context.forProgram(q,recentSpoken):{...context.forReply(q.contextId),stage};
+        const input={...(isProgram?context.forProgram(q,recentSpoken):context.forReply(q.contextId)),stage};
         const answer=isGift?q.line:await replies.answer(q,room.state.phase,input,{signal:controller?.signal});
         if(stale())continue;
         if(isProgram&&!autonomy.acceptAnswer(answer))throw Error('本段与最近内容重复，稍后换一个角度。');
@@ -225,7 +240,7 @@ function actorDir(){
 const weightFiles=Object.entries(JSON.parse(await readFile(join(base,'scripts/gentle-sources.json'),'utf8')));
 async function desktopStatus(){
   return resourceInventory({base,runtime,weights:weightFiles,actorFiles:poseFiles,browserPath:findBrowser(),
-    desktop,bundled:bundledWindows,installMode,installing:setup.state.phase==='installing'});
+    desktop,bundled:bundledDesktop,installMode,installing:setup.state.phase==='installing'});
 }
 const fileType=p=>p.endsWith('.svg')?'image/svg+xml':p.endsWith('.webm')?'video/webm':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.png')?'image/png':p.endsWith('.webp')?'image/webp':'application/octet-stream';
 const files={
@@ -242,6 +257,7 @@ const server=http.createServer(async(req,res)=>{
   if(!['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host))return json({error:'本机地址无效'},403);
   try {
     const path=new URL(req.url,origin).pathname;
+    if(await officialHttp(req,res,path))return;
     if(req.method==='GET' && path==='/events'){
       const isStage=new URL(req.url,origin).searchParams.get('stage')==='1';
       if(isStage)stages.add(res);
@@ -327,6 +343,10 @@ const server=http.createServer(async(req,res)=>{
         if(['installing','loading'].includes(setup.state.phase)||!downloader.start())return json({error:'声库已有任务正在进行。'},409);
         return json({installing:true},202);
       }
+      if(path==='/api/resources/install-voice/cancel'){
+        if(!downloader)return json({error:'请从桌面窗口取消下载。'},409);
+        await downloader.stop(true);return json({cancelled:true});
+      }
       if(path==='/api/desktop-resources/retry-load'){
         if(!setup.retryLoad((await desktopStatus()).voiceInstalled))return json({error:'当前没有需要重新加载的模型。'},409);
         return json({loading:true},202);
@@ -382,8 +402,8 @@ const heartbeat=setInterval(()=>{
 },1000);heartbeat.unref();
 process.once('exit',()=>context?.close());
 async function shutdown(){
-  if(shuttingDown)return;shuttingDown=true;epoch++;commentReplies.close();cancelUnplayedProgram();autonomy.reset();audioClients.clear();gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();downloader?.stop();
-  stages.clear();shiftState();shift.save();voice.close();await room.disconnect().catch(()=>{});process.exit(0);
+  if(shuttingDown)return;shuttingDown=true;epoch++;commentReplies.close();cancelUnplayedProgram();autonomy.reset();audioClients.clear();gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();await downloader?.stop().catch(()=>{});
+  stages.clear();shiftState();shift.save();deskStory.save();voice.close();await official.close();await room.disconnect().catch(()=>{});process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
 if(desktop){

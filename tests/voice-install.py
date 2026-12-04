@@ -33,6 +33,7 @@ def command_case(platform,desktop=False,fresh=False):
         marker=overlay/'keep';marker.write_text('previous user-requested GPU cache')
         home=scratch/'service'/'python';home.mkdir(parents=True)
         (home/'python.exe').write_text('bundled Python fixture')
+        (home/'bin').mkdir();(home/'bin/python3').write_text('bundled Mac Python fixture')
         (home/'runtime-id.txt').write_text('a'*64)
         if desktop and not fresh:
             (env/'.whale-python.json').write_text(json.dumps({'home':str(home.resolve()),'revision':'a'*64}))
@@ -45,7 +46,7 @@ def command_case(platform,desktop=False,fresh=False):
             'UV_TORCH_BACKEND':'auto','FISH_PYPI':'https://fixture.invalid/simple'},replace=os.replace)
         with ExitStack() as stack:
             for name,value in {'PYENV':env,'ROOT':scratch/'service' if desktop else ROOT,
-                               'DESKTOP':desktop,'os':fake_os,'sys':SimpleNamespace(executable=str(home/'python.exe'))}.items():
+                               'DESKTOP':desktop,'os':fake_os,'sys':SimpleNamespace(executable=str(home/('python.exe' if win else 'bin/python3')))}.items():
                 stack.enter_context(patch.object(module,name,value))
             stack.enter_context(patch.object(module.subprocess,'run',capture))
             module.dependencies()
@@ -75,4 +76,6 @@ if __name__=='__main__':
     command_case('win32',desktop=True,fresh=True)
     command_case('win32',desktop=True)
     command_case('darwin')
+    command_case('darwin',desktop=True,fresh=True)
+    command_case('darwin',desktop=True)
     requirements()

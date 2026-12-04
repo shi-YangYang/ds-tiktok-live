@@ -8,11 +8,25 @@ Big Fat Fish alternates between writing code and sneaking in a round of *Pearl D
 
 **Whose turn is it?** The active message stays at the top left. While its row shows 【思考中】 (thinking), Big Fat Fish rests her chin on one hand, with three little dots by her head. The same row changes to 【回答中】 (answering) when she speaks. Waiting messages follow in order, with a count for any that don't fit. Only her reply appears in the center, a few characters at a time as she speaks.
 
+**What happens at the desk?** Opening the stage starts three daily mini-tasks: repair the undersea ordering kiosk, the nap alarm and the coral delivery board. Each moves through diagnosis, editing and verification, with 45 seconds of focused work per step. The monitor changes from errors to a working result, followed by a brief celebration. The current task takes priority in the header; pay remains secondary.
+
+During breaks the boss occasionally checks in: a warning, hurried pretend work, inspection, then either getting away with it or getting caught. No command or gift is required. These fictional desk scenes add no model requests or speech synthesis and do not execute code on a viewer's computer. Chat and gift replies pause the scene without interruption. All windows share one clock; closing every stage pauses it, reopening resumes that day's progress, and a new local day resets it.
+
 **How does the pay meter work?** While a stage or its console preview is open, each second of focus earns one fictional fish coin toward a daily goal of 3,600. Breaks count as visits, not paid time; reading, speaking and closing all stages also pause earnings. All windows share the same tally. Reopening resumes the same day's shift, and the totals reset at local midnight. The coins have no monetary value.
 
 **Can she follow up?** Within a session she sees recent public chat, gifts and her own completed replies, with nicknames kept distinct. Her quick, teasing but kind manner is adapted from [the same character card as BigFatFish’s tsundere preset](https://aigengtu.com/persona); the gentle voice is unchanged. Hiding the stage keeps the conversation. Switching rooms, returning to rehearsal or quitting clears it; the next launch removes leftovers from a crash. There are no cross-session viewer profiles.
 
 **Gift reactions.** 小心心 gets a head tilt and floating hearts, 玫瑰 a flower to smell, and 墨镜 a quick switch back to coding. The desk chalkboard lists all three. Each comes with a prerecorded gentle-voice line, so a gift needs no model download or live synthesis. The current reply always finishes first; queued gifts then play in arrival order before chat resumes. Other gifts are noted but do not trigger a reaction. To listen locally, open the stage with sound, choose a gift under “本机试播 → 试播礼物” and click “模拟送礼”.
+
+## Douyin tools
+
+The **抖音工具** settings tab integrates all 44 public business operations in official **douyin-open-cli 1.0.8**: posts and publishing, post comments, search, account information, history, AI avatars and custom-code avatars. Install it in Resource Center, then scan the authorization QR code. No terminal or separate CLI installation is needed. Apple Silicon Macs and Windows x64 / ARM64 are supported, with download progress, cancellation and checksum verification.
+
+Use the forms and file picker, or full JSON for complex requests. Uploads, publications, edits and deployments require a one-time confirmation showing the account, content and files. Uncertain writes are never retried automatically. Read any returned avatar agreement before confirming it. Accepted uploads or voice jobs are not completed deployments or voice generation; use the corresponding status query. Official avatar voices do not replace the stage's gentle voice.
+
+This account is separate from the live-room browser session. **Post comments and live viewing history are not live chat.** Existing visible/background monitoring and live text replies are unchanged. Actual availability depends on account permissions and platform review.
+
+The component is downloaded on demand from the official CDN, not redistributed in the installer. Credentials are stored unencrypted in the system user's private application data under `official-cli/auth`; do not share this folder. The vendor CLI may update itself and collect device information; see the [official guide](https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/douyin-open-cli-installation-guide.md). Only allowlisted operations can run. If a component change fails verification, Resource Center offers reinstalling the supported version.
 
 ## Autonomous topics
 
@@ -26,6 +40,12 @@ This feature needs no manual message selection or operator takeover to run. It d
 
 The autonomous-content interval starts generation, not playback; text and speech generation take additional time.
 
+## macOS desktop edition (Apple Silicon)
+
+Open `ds-live-1.0.0-macos-arm64.dmg`, drag **ds-live** into Applications, then launch it. This build is for Apple Silicon, not Intel Macs. Node and Python are included. Configure cloud replies in Settings, download the gentle voice pack and optional Douyin tools in Resource Center, then select **显示大肥鱼** to open the stage. Downloads stay in the user data directory, not inside the app bundle.
+
+Settings and the stage work as on Windows. Closing Settings exits both windows. Capture the stage in your streaming software and check audio separately. This Mac package uses a local ad-hoc signature, not an Apple Developer signature or notarization. The Windows package also has no publisher signature.
+
 ## Windows desktop edition (x64)
 
 1. Run `ds-live-1.0.0-windows-x64-setup.exe`. The app includes Node and uses WebView2 (the installer downloads the runtime if missing). Only **直播设置** (Settings) opens at launch. Select **显示大肥鱼** in its upper-right corner to open **【大肥鱼】**, the separate stage window for capture.
@@ -33,7 +53,7 @@ The autonomous-content interval starts generation, not playback; text and speech
 3. In Douyin Live Companion use the portrait canvas and **Add source → [Window Capture](https://streamingtool.douyin.com/docs/guide_window) → 【大肥鱼】**. Do not capture the display or Settings. Keep the stage open, not minimized. For native-resolution capture choose **1080 × 1920**; choose **适应屏幕** to fit it back onto the monitor.
 4. Check audio separately: send a test message, check the mixer and listen to a short local recording. Capture the sound **once**. You still start the actual broadcast in Live Companion. Remembering a room in Settings does not connect to it automatically.
 
-Select **关闭大肥鱼** to close just the stage. Settings stays open so you can show it again. **Closing Settings closes the stage and exits the app.** Resource Center lets you view and copy the data directory. If a voice download fails on Windows, it shows the cause; select **查看安装日志** to open the installation log when available. To build on Windows, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), 64-bit Node 22.17+ and Rust MSVC, then run `npm ci` and `npm run desktop:build`. The installer appears in `dist/`.
+Select **关闭大肥鱼** to close just the stage. Settings stays open so you can show it again. **Closing Settings closes the stage and exits the app.** Resource Center lets you view and copy the data directory. If a voice download fails on Windows, it shows the cause; select **查看安装日志** to open the installation log when available.
 
 **Stuck on 准备中?** Click the status badge or open **资源中心**. It shows missing and wrong-sized files separately from missing runtime components. Download or repair the pack to reuse verified files; if the files are present but speech failed to start, try **重新加载** before **校验并修复**. If the cloud API is the missing piece, choose **配置模型**. No restart is needed.
 
@@ -57,6 +77,16 @@ This opens the native Settings window, not a browser. Select **显示大肥鱼**
 Changes to Settings components rebuild automatically. Press F5 or ⌘/Ctrl+R to refresh the window. For Node service changes, close Settings and run `npm run dev` again.
 
 Stage poses and three gift recordings are included. To speak new replies, install Python 3.11/3.12 and run `npm run setup:voice` (or `py -3.12 scripts/setup_gentle.py` on Windows). Skip this if C3/N10 is installed. Without a cloud API, only the native development window can produce rehearsal replies for local test messages. Real rooms, the installer and `npm run main` never use rehearsal replies.
+
+### Build installers
+
+Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS and run `npm ci`. Packages and SHA256 checksum files are written to `dist/`:
+
+- Apple Silicon Mac: `npm run desktop:build:mac` produces an arm64 DMG.
+- Windows x64: `npm run desktop:build:windows` (`npm run desktop:build` remains an alias).
+- Both packages on Apple Silicon: `npm run desktop:build:all`. Cross-building Windows also requires Rust's `x86_64-pc-windows-msvc` target, [cargo-xwin](https://github.com/rust-cross/cargo-xwin), LLVM and NSIS.
+
+Installers exclude voice models, login profiles and development caches. Models and the official CLI are downloaded on demand in Resource Center.
 
 ## Browser capture / OBS
 

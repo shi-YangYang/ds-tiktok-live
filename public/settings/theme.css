@@ -4,6 +4,20 @@
   font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
   background:var(--night);color:var(--ink);
 }
+.official-account{border-bottom:1px solid var(--edge);padding:10px 0 18px;margin-bottom:20px}
+.official-account-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.official-account-row strong{margin-right:10px}.official-account-row .ant-btn{padding-inline:10px}
+.official-login{display:flex;align-items:center;gap:20px;margin-top:18px;flex-wrap:wrap}.official-login img{border-radius:10px;background:white;padding:8px}
+.official-login h3{margin:0}.official-login p{margin:7px 0}.official-login .ant-btn-link{padding:0;height:auto}
+.official-selectors{display:grid;grid-template-columns:1fr 1.7fr;gap:14px;margin:14px 0 20px}
+.official-selectors>div{min-width:0}.official-selectors label{display:block;margin-bottom:7px;color:var(--muted)}
+.official-selectors .ant-select{width:100%}.official-form{margin:16px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.official-form .ant-form-item{margin:0;min-width:0}
+.official-form>.ant-checkbox-wrapper,.official-form>.official-wide-field{grid-column:1/-1}.official-form .ant-upload-wrapper{display:block}
+.official-json{margin:10px 0;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;user-select:text}
+.official-result{border-top:1px solid var(--edge);padding-top:18px;margin-top:24px;min-width:0}.official-result h3{margin:0;font-size:16px}
+.official-output-link{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}.official-output-link audio{width:min(100%,320px)}
+.official-cell{display:block;max-width:240px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:575px){.official-selectors,.official-form{grid-template-columns:1fr}.official-login{justify-content:center}.official-account-row{align-items:flex-start}}
 *{box-sizing:border-box}
 html,body,#studio-app,.ant-app{inline-size:100%;block-size:100%;min-block-size:0;min-inline-size:0;margin:0;overflow:hidden;overscroll-behavior:none}
 body{position:fixed;inset:0}

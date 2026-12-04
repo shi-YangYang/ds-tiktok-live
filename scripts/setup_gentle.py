@@ -3,7 +3,7 @@ from pathlib import Path
 import concurrent.futures, hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, traceback
 from gentle_assets import main as weights
 ROOT=Path(__file__).resolve().parents[1]; R=Path(os.environ.get('FISH_RUNTIME') or ROOT/'.runtime'); R.mkdir(parents=True,exist_ok=True)
-DESKTOP=os.name=='nt' and os.environ.get('FISH_DESKTOP')=='1'
+DESKTOP=sys.platform in ('win32','darwin') and os.environ.get('FISH_DESKTOP')=='1' and os.environ.get('FISH_DESKTOP_SOURCE')!='1'
 # Leave environments from older installers alone: their launcher may still point
 # to an unrelated system Python. The model and voice data are shared unchanged.
 PYENV=R/('feiyu-desktop-env' if DESKTOP else 'feiyu-env')
@@ -36,7 +36,8 @@ def dependencies():
  uv=PYENV/('Scripts/uv.exe' if win else 'bin/uv')
  if DESKTOP:
   home=(ROOT/'python').resolve()
-  if Path(sys.executable).resolve()!=home/'python.exe':
+  bundled_python=home/('python.exe' if win else 'bin/python3')
+  if Path(sys.executable).resolve()!=bundled_python.resolve():
    raise RuntimeError('请从大肥鱼的设置窗口准备资源。')
   revision=(home/'runtime-id.txt').read_text(encoding='ascii').strip()
   if len(revision)!=64 or any(c not in '0123456789abcdef' for c in revision):raise RuntimeError('内置运行环境不完整，请修复安装。')
@@ -68,8 +69,10 @@ if __name__=='__main__':
  if DESKTOP:
   try:
    import ensurepip, sysconfig, venv
-   if sysconfig.get_platform()!='win-amd64' or Path(sys.executable).resolve()!=(ROOT/'python/python.exe').resolve():
-    raise RuntimeError('需要安装包自带的 Windows x64 Python')
+   expected=ROOT/'python'/('python.exe' if os.name=='nt' else 'bin/python3')
+   correct_platform=sysconfig.get_platform()=='win-amd64' if os.name=='nt' else sys.platform=='darwin' and sysconfig.get_platform().endswith('-arm64')
+   if not correct_platform or Path(sys.executable).resolve()!=expected.resolve():
+    raise RuntimeError('需要安装包自带的对应架构 Python')
   except Exception:
    traceback.print_exc();sys.exit(22)
  # Tag the failing stage rather than collapsing curl, pip and model checks into exit 1.

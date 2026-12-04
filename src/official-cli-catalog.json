@@ -1,0 +1,1219 @@
+{
+  "version": "1.0.8",
+  "source": "官方 1.0.8 --help 与公开请求字段",
+  "commands": [
+    {
+      "id": "video list",
+      "label": "作品列表",
+      "group": "作品",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "20"
+        },
+        {
+          "name": "extra",
+          "label": "扩展参数",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "max-time",
+          "label": "截止时间戳",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "min-time",
+          "label": "起始时间戳",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "type",
+          "label": "作品类型",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/video/publish_list/`；CLI scope：`user.video.list.info`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `Count` | `i32` | 必填 | 公开 | 1–30；过滤后可能少于 Count，不自动补齐 |\n| `Extra` | `string` | 可选 | 公开 | 业务扩展字符串 |\n| `MaxTime` | `i64` | 必填 | 公开 | 投稿发布时间上界，Unix 毫秒（ms），不包含；须大于实际下界 |\n| `MinTime` | `i64` | 可选 | 公开 | 投稿发布时间下界，Unix 毫秒（ms），包含；不传或 0 表示不限制下界 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "List published videos"
+    },
+    {
+      "id": "video get",
+      "label": "作品详情",
+      "group": "作品",
+      "write": false,
+      "fields": [
+        {
+          "name": "video-id",
+          "label": "作品 ID",
+          "type": "integer",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/aweme/video/pack/`；CLI scope：`user.video.engagement.records`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `DevicePlatform` | `string` | 可选 | 公开 |  |\n| `PackLevel` | `integer` | 可选 | 公开 |  0=NONE（） 1=LITE（） 2=NORMAL（） 3=FULL（） 4=FILTER（） |\n| `VersionCode` | `i64` | 可选 | 公开 |  |\n| `VideoIds` | `list` | 必填 | 公开 | 最多 20 个 |\n| `VideoIds[]` | `i64` | 必填 | 公开 |  |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Get video details"
+    },
+    {
+      "id": "video text",
+      "label": "提取作品文字",
+      "group": "作品",
+      "write": false,
+      "fields": [
+        {
+          "name": "video-id",
+          "label": "作品 ID",
+          "type": "integer",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/search/video/high_quality_text/`；CLI scope：`user.video.engagement.records`。\n\nCLI 的 `--data` 和快捷字段参数均通过 body 发送 `item_id`。\n\n#### query\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `item_id` | `string` | 必填 | 公开 | 视频id 当前 CLI 实测发送位置：body。 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Get video text"
+    },
+    {
+      "id": "video parse",
+      "label": "解析作品文字",
+      "group": "作品",
+      "write": false,
+      "fields": [
+        {
+          "name": "video-id",
+          "label": "作品 ID",
+          "type": "integer",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/search/video/high_quality_text/`；CLI scope：`user.video.engagement.records`。\n\nCLI 的 `--data` 和快捷字段参数均通过 body 发送 `item_id`。\n\n#### query\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `item_id` | `string` | 必填 | 公开 | 视频id 当前 CLI 实测发送位置：body。 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Get video text"
+    },
+    {
+      "id": "video upload",
+      "label": "上传视频",
+      "group": "作品",
+      "write": true,
+      "fields": [
+        {
+          "name": "file",
+          "label": "上传文件",
+          "type": "file",
+          "required": true,
+          "fileType": "video"
+        }
+      ],
+      "raw": false,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /api/douyin/v1/video/upload_video/`；CLI scope：`video.create`。\n\n接口可用性以实际授权为准。\n\n`--data '{\"video\":\"/absolute/path/video.mov\"}'`：`video` 为本地文件路径，CLI 读取文件并发送 multipart，不把路径字符串当作服务端二进制内容。仍支持 `--file`，两者不可混用。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `video` | `binary` | 必填 | 公开 | 视频文件 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `Content-Type` | `string` | 必填 | 公开 | 固定值\"multipart/form-data\" |",
+      "description": "Upload video"
+    },
+    {
+      "id": "video upload-image",
+      "label": "上传图片",
+      "group": "作品",
+      "write": true,
+      "fields": [
+        {
+          "name": "file",
+          "label": "上传文件",
+          "type": "file",
+          "required": true,
+          "fileType": "image"
+        }
+      ],
+      "raw": false,
+      "schema": "`POST /api/douyin/v1/video/upload_image/`；CLI scope 为 `video.create`。\n\n| 位置 | 字段 | 类型 | 要求 | 说明 |\n| --- | --- | --- | --- | --- |\n| body | `image` | binary | 必填 | 图片文件的 multipart 二进制内容 |\n| header | `Content-Type` | string | 必填 | multipart/form-data，boundary 由 CLI 生成 |\n| query | `open_id` | string | 自动处理 | CLI 使用登录身份，无需用户传入；实际调用以接口响应为准 |\n\n响应 `data.image` 包含 `image_id:string`、`width:i32`、`height:i32`。",
+      "description": "Upload an image for a video cover"
+    },
+    {
+      "id": "video publish",
+      "label": "发布作品",
+      "group": "作品",
+      "write": true,
+      "fields": [
+        {
+          "name": "file",
+          "label": "上传文件",
+          "type": "file",
+          "required": false,
+          "fileType": "video"
+        },
+        {
+          "name": "title",
+          "label": "作品标题",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "video-id",
+          "label": "作品 ID",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /api/douyin/v1/video/create_video/`；CLI scope：`video.create`。\n\n接口可用性以实际授权为准。\n\n投稿标题使用 `text`；`cover_tsp` 为秒数，`custom_cover_image_url` 填写 `video upload-image` 返回的 image_id，不是任意图片 URL 或本地路径。`private_status`：0 全部、1 自己、2 好友。原始参数需已经上传得到的 `video_id`，不能与 `--file` 混用。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `agent_client_key` | `string` | 可选 | 公开 | 撮合中介ClientKey |\n| `at_users` | `list` | 可选 | 公开 | 如果需要at其他用户。将text中@nickname对应的open_id放到这里。 |\n| `at_users[]` | `string` | 必填 | 公开 |  |\n| `cover_tsp` | `double` | 可选 | 公开 | 将传入的指定时间点对应帧设置为视频封面（单位：秒） |\n| `custom_cover_image_url` | `string` | 可选 | 公开 | 自定义封面图片，参数为 图片上传接口 返回的 image_id |\n| `download_type` | `i32` | 可选 | 公开 | 是否可以下载，0可以下载，1作者不允许下载 |\n| `micro_app_id` | `string` | 可选 | 公开 | 小程序id |\n| `micro_app_title` | `string` | 可选 | 公开 | 小程序锚点标题 |\n| `micro_app_url` | `string` | 可选 | 公开 | 开发者在小程序中生成该页面时写的path地址 |\n| `music_begin_time` | `i32` | 可选 | 公开 | 音乐开始时间 单位：毫秒 |\n| `music_end_time` | `i32` | 可选 | 公开 | 音乐结束时间 单位：毫秒 |\n| `music_id` | `i64` | 可选 | 公开 | 音乐id |\n| `music_volume` | `i32` | 可选 | 公开 | 音乐音量 |\n| `poi_commerce` | `bool` | 可选 | 公开 | 是否开启POI门店推广能力 |\n| `poi_id` | `string` | 可选 | 公开 | 地理位置 id，poi_id 可通过\" 查询视频携带的地点信息 \"能力获取 |\n| `private_status` | `i32` | 可选 | 公开 | 可见范围控制， 0代表全部人可见，1代表自见，2代表好友可见 |\n| `publish_clip` | `object` | 可选 | 公开 | slide投稿参数 |\n| `publish_clip.clips` | `list` | 可选 | 公开 | slide投稿具体信息 |\n| `publish_clip.clips[]` | `object` | 必填 | 公开 |  |\n| `publish_clip.clips[].cover_tsp` | `double` | 可选 | 公开 |  |\n| `publish_clip.clips[].cover_uri` | `string` | 可选 | 公开 | 主页图片 |\n| `publish_clip.clips[].height` | `i32` | 可选 | 公开 |  |\n| `publish_clip.clips[].image_id` | `string` | 可选 | 公开 | 图片id |\n| `publish_clip.clips[].is_cover` | `bool` | 可选 | 公开 |  |\n| `publish_clip.clips[].slides_clip_type` | `integer` | 可选 | 公开 | slide具体资源类型 1=SlidesStickerImageClip（不会使用到） 2=SlidesImageClip（图片） 3=SlidesLivePhotoClip（动图 live photo） 4=SlidesVideoClip（视频） |\n| `publish_clip.clips[].video_id` | `string` | 可选 | 公开 | 视频id |\n| `publish_clip.clips[].width` | `i32` | 可选 | 公开 |  |\n| `publish_clip.music_beats` | `list` | 可选 | 公开 | 暂时不需要传 |\n| `publish_clip.music_beats[]` | `i32` | 必填 | 公开 |  |\n| `publish_clip.slides_duration` | `object` | 可选 | 公开 | 对齐轻颜接入时的传值2 |\n| `publish_clip.slides_duration.auto_slide_duration` | `double` | 可选 | 公开 | 固定传2 |\n| `publish_clip.slides_duration.total_duration` | `double` | 可选 | 公开 |  |\n| `publish_way` | `integer` | 可选 | 公开 | 视频投稿类型 0=NormalVideoCreate（普通视频投稿） 1=Slides（slide投稿） 2=LivePhoto（live photo） |\n| `task_id` | `i64` | 可选 | 公开 | 小程序推广计划的 任务ID |\n| `text` | `string` | 可选 | 公开 | 视频标题。可以带话题，@用户。总字数不能超过1000。 注意：话题审核依旧遵循抖音的审核逻辑，强烈建议第三方谨慎拟定话题名称，避免强导流行为。 max_len=1000 |\n| `video_id` | `string` | 必填 | 公开 | 必须上传加密的 video_id。加密的 video_id 通过调用 /api/douyin/v1/video/upload_video/ 接口可以得到。 |\n| `vr_transcode_extra_params` | `object` | 可选 | 公开 | 全景视频参数，非全景视频不用传 |\n| `vr_transcode_extra_params.video_style` | `object` | 必填 | 公开 | 目前全景视频分4种情况，对应参数如下： projection_model和vstyle均填1 360度 2D view_size: 360 demention: 0 360度 3D view_size: 360 demention: 1 180度 2D view_size: 180 demention: 0 180度 3D view_size: 180 demention: 2 |\n| `vr_transcode_extra_params.video_style.dimention` | `integer` | 必填 | 公开 | 维度 0=DimentionFlat（平面视频） 1=Dimention3DUpDown（上下3d） 2=Dimention3DLeftRight（左右3d） |\n| `vr_transcode_extra_params.video_style.projection_model` | `integer` | 必填 | 公开 | 投影模式。 只能填1。 0=CommonForm（空间视频） 1=ERP（全景视频的等距柱状投影格式） |\n| `vr_transcode_extra_params.video_style.view_size` | `integer` | 必填 | 公开 | 视野范围可选180 和 360。 0=CommonSize（空间视频） 180=ViewSize180（全景视频180度视频） 360=ViewSize360（全景视频360度视频） |\n| `vr_transcode_extra_params.video_style.vstyle` | `integer` | 必填 | 公开 | 只能填1 1=VR（等距柱状投影格式） |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `X-TT-REVIEW-TEST` | `string` | 可选 | 公开 |  |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Publish video"
+    },
+    {
+      "id": "search all",
+      "label": "综合搜索",
+      "group": "搜索",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "5"
+        },
+        {
+          "name": "cursor",
+          "label": "分页游标",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "duration",
+          "label": "视频时长范围",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "keyword",
+          "label": "关键词",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "publish-time",
+          "label": "发布时间范围",
+          "type": "integer",
+          "required": false,
+          "options": [
+            "0",
+            "1",
+            "7",
+            "180"
+          ]
+        },
+        {
+          "name": "search-id",
+          "label": "搜索 ID",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "sort-type",
+          "label": "排序",
+          "type": "integer",
+          "required": false,
+          "options": [
+            "0",
+            "1",
+            "2"
+          ]
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`GET /dy_open_api/v3/search/dy/`；CLI scope：`aweme.dy.search_v3`。\n\n#### query\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `count` | `i32` | 必填 | 公开 | 每页数量 |\n| `cursor` | `i64` | 可选 | 公开 | 分页游标, 第一页请求cursor是0, response中会返回下一页请求用到的cursor, 同时response还会返回has_more来表明是否有更多的数据。 |\n| `filter_duration` | `string` | 可选 | 公开 | 视频时长：空字符串=不限；0=一分钟以内；1~5=一分钟到五分钟；5~10000=5分钟以上 |\n| `keyword` | `string` | 必填 | 公开 | 关键词 |\n| `publish_time` | `i32` | 可选 | 公开 | 发布时间：0=不限；1=一天内；7=七天内；180=半年内 |\n| `search_id` | `string` | 可选 | 公开 | 首刷不需要，但是往下滑触发loadmore需要带上第一刷返回的search_id |\n| `sort_type` | `i32` | 可选 | 公开 | 排序方式：0=综合排序；1=最多点赞；2=最新发布 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Search Douyin all (V3)"
+    },
+    {
+      "id": "search video",
+      "label": "搜索视频",
+      "group": "搜索",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "5"
+        },
+        {
+          "name": "cursor",
+          "label": "分页游标",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "keyword",
+          "label": "关键词",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "publish-time",
+          "label": "发布时间范围",
+          "type": "integer",
+          "required": false,
+          "options": [
+            "0",
+            "1",
+            "7",
+            "180"
+          ]
+        },
+        {
+          "name": "search-id",
+          "label": "搜索 ID",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "sort-type",
+          "label": "排序",
+          "type": "integer",
+          "required": false,
+          "options": [
+            "0",
+            "1",
+            "2"
+          ]
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`GET /dy_open_api/v3/search/video/`；CLI scope：`aweme.dy.video_search_v3`。\n\n#### query\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `count` | `i32` | 必填 | 公开 | 每页数量 |\n| `cursor` | `i64` | 可选 | 公开 | 分页游标, 第一页请求cursor是0, response中会返回下一页请求用到的cursor, 同时response还会返回has_more来表明是否有更多的数据。 |\n| `keyword` | `string` | 必填 | 公开 | 关键词 |\n| `publish_time` | `i32` | 可选 | 公开 | 发布时间：0=不限；1=一天内；7=七天内；180=半年内 |\n| `search_id` | `string` | 可选 | 公开 | 首刷不需要，但是往下滑触发loadmore需要带上第一刷返回的search_id |\n| `sort_type` | `i32` | 可选 | 公开 | 排序方式：0=综合排序；1=最多点赞；2=最新发布 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Search Douyin video (V3)"
+    },
+    {
+      "id": "search image-text",
+      "label": "搜索图文",
+      "group": "搜索",
+      "write": false,
+      "fields": [
+        {
+          "name": "content-type",
+          "label": "内容类型",
+          "type": "integer",
+          "required": false,
+          "default": "2"
+        },
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "5"
+        },
+        {
+          "name": "cursor",
+          "label": "分页游标",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "keyword",
+          "label": "关键词",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "search-id",
+          "label": "搜索 ID",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "sort-type",
+          "label": "排序",
+          "type": "integer",
+          "required": false,
+          "options": [
+            "0",
+            "1",
+            "2"
+          ]
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`GET /dy_open_api/v3/search/experience/`；CLI scope：`aweme.experience.search_v3`。\n\n#### query\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content_type` | `i32` | 可选 | 公开 | 内容体裁：1=视频；2=图文 |\n| `count` | `i32` | 必填 | 公开 | 每页最大数量 |\n| `cursor` | `i64` | 可选 | 公开 | 分页游标, 第一页请求cursor是0, response中会返回下一页请求用到的cursor, 同时response还会返回has_more来表明是否有更多的数据。 |\n| `keyword` | `string` | 必填 | 公开 | 关键词 |\n| `search_id` | `string` | 可选 | 公开 | 搜索ID，首刷不需要，但是往下滑触发loadmore需要带上第一刷返回的search_id |\n| `sort_type` | `i32` | 可选 | 公开 | 排序方式：0=综合排序；1=最多点赞；2=最新发布 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Search Douyin image-text (V3)"
+    },
+    {
+      "id": "search users",
+      "label": "搜索用户",
+      "group": "搜索",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "5"
+        },
+        {
+          "name": "cursor",
+          "label": "分页游标",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "filter",
+          "label": "用户筛选条件",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "keyword",
+          "label": "关键词",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "search-id",
+          "label": "搜索 ID",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`GET /dy_open_api/v3/search/discover/`；CLI scope：`aweme.discover.search_v3`。\n\n#### query\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `count` | `i32` | 必填 | 公开 | 每页数量 |\n| `cursor` | `i64` | 可选 | 公开 | 分页游标, 第一页请求cursor是0, response中会返回下一页请求用到的cursor, 同时response还会返回has_more来表明是否有更多的数据。 |\n| `keyword` | `string` | 必填 | 公开 | 关键词 |\n| `search_filter_value` | `string` | 可选 | 公开 |  |\n| `search_id` | `string` | 可选 | 公开 | 首刷不需要，但是往下滑触发loadmore需要带上第一刷返回的search_id |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Search Douyin users (V3)"
+    },
+    {
+      "id": "search vision",
+      "label": "以图搜索",
+      "group": "搜索",
+      "write": false,
+      "fields": [
+        {
+          "name": "device-context",
+          "label": "设备信息 JSON",
+          "type": "json",
+          "required": false
+        },
+        {
+          "name": "image",
+          "label": "搜索图片",
+          "type": "file",
+          "required": true,
+          "fileType": "image"
+        }
+      ],
+      "raw": false,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`GET /api/douyin/v3/search/vision_geneal/`；CLI scope：`vision.search_v3`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `image` | `binary` | 必填 | 公开 | 上传要搜索的图片 |\n\n#### query\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `_rticket` | `string` | 必填 | 公开 | 请求后处理能通参数的时间戳 13位时间戳 |\n| `ac` | `string` | 必填 | 公开 | 网络类型,3g,4g,5g,wifi |\n| `cpu_support64` | `string` | 必填 | 公开 | 是否支持64位so， TRUE,FALSE |\n| `device_brand` | `string` | 必填 | 公开 | 设备品牌，oppo |\n| `device_platform` | `string` | 必填 | 公开 | 平台 android, ios |\n| `device_type` | `string` | 必填 | 公开 | 设备类型,机型，V2309A |\n| `dpi` | `string` | 必填 | 公开 | 屏幕密度 |\n| `host_abi` | `string` | 必填 | 公开 | abi信息，arm64-v8a |\n| `is_android_fold` | `string` | 必填 | 公开 | 是否是折叠屏 0，1 |\n| `is_android_pad` | `string` | 必填 | 公开 | 是否是安卓平板0，1 |\n| `language` | `string` | 必填 | 公开 | 手机语言 zh |\n| `os` | `string` | 必填 | 公开 | 操作系统android, ios |\n| `os_api` | `string` | 必填 | 公开 | 手机SDK版本 |\n| `os_version` | `string` | 必填 | 公开 | 用户可视的手机版本 |\n| `resolution` | `string` | 必填 | 公开 | 屏幕分辨率 1260*2680 |\n| `ts` | `string` | 必填 | 公开 | 时间戳 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `Content-Type` | `string` | 必填 | 公开 | 固定值\"multipart/form-data\" |",
+      "description": "V3 image search with real mobile device context"
+    },
+    {
+      "id": "comment list",
+      "label": "作品评论",
+      "group": "作品评论",
+      "write": false,
+      "fields": [
+        {
+          "name": "page-size",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "20"
+        },
+        {
+          "name": "page-token",
+          "label": "分页游标",
+          "type": "string",
+          "required": false,
+          "default": "0"
+        },
+        {
+          "name": "video-id",
+          "label": "作品 ID",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/comment/comment_list/`；CLI scope：`user.video.list.info`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `Count` | `i64` | 必填 | 公开 | 获取条数（一次不能超过50条 |\n| `Cursor` | `i64` | 必填 | 公开 | 偏移 |\n| `ItemId` | `i64` | 必填 | 公开 | 视频id |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Comment list"
+    },
+    {
+      "id": "comment reply-list",
+      "label": "评论回复列表",
+      "group": "作品评论",
+      "write": false,
+      "fields": [
+        {
+          "name": "comment-id",
+          "label": "评论 ID",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "page-size",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "20"
+        },
+        {
+          "name": "page-token",
+          "label": "分页游标",
+          "type": "string",
+          "required": false,
+          "default": "0"
+        },
+        {
+          "name": "video-id",
+          "label": "作品 ID",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/comment/reply_list/`；CLI scope：`user.video.list.info`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `CommentId` | `i64` | 必填 | 公开 | CommentId |\n| `Count` | `i64` | 必填 | 公开 |  |\n| `Cursor` | `i64` | 必填 | 公开 |  |\n| `ItemId` | `i64` | 必填 | 公开 | ItemId |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Comment reply-list"
+    },
+    {
+      "id": "comment create",
+      "label": "发表评论",
+      "group": "作品评论",
+      "write": true,
+      "fields": [
+        {
+          "name": "text",
+          "label": "评论正文",
+          "type": "string",
+          "required": false,
+          "multiline": true
+        },
+        {
+          "name": "text-file",
+          "label": "从文件读取正文",
+          "type": "file",
+          "required": false,
+          "fileType": "text"
+        },
+        {
+          "name": "video-id",
+          "label": "作品 ID",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/aweme/v1/comment/publish/`；CLI scope：`douyin_comment_write`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `ItemId` | `i64` | 必填 | 公开 |  |\n| `ReplyId` | `i64` | 可选 | 公开 | 如果发布的是一条回复, 则这里填被回复的一级评论id |\n| `ReplyToReplyId` | `i64` | 可选 | 公开 | 如果发布的回复的回复, 则这里填被回复的回复id |\n| `Text` | `string` | 可选 | 公开 |  |\n| `TextExtras` | `list` | 可选 | 公开 | 富文本 |\n| `TextExtras[]` | `object` | 必填 | 公开 |  |\n| `TextExtras[].AwemeId` | `string` | 可选 | 公开 |  |\n| `TextExtras[].ConversationId` | `string` | 可选 | 公开 |  |\n| `TextExtras[].DrawId` | `i64` | 可选 | 公开 |  |\n| `TextExtras[].End` | `i32` | 必填 | 公开 |  |\n| `TextExtras[].HashtagId` | `string` | 必填 | 公开 |  |\n| `TextExtras[].HashtagName` | `string` | 必填 | 公开 |  |\n| `TextExtras[].IsCommerce` | `bool` | 必填 | 公开 |  |\n| `TextExtras[].MusicId` | `i64` | 可选 | 公开 |  |\n| `TextExtras[].SecUid` | `string` | 可选 | 公开 |  |\n| `TextExtras[].Start` | `i32` | 必填 | 公开 |  |\n| `TextExtras[].SubType` | `i32` | 可选 | 公开 |  |\n| `TextExtras[].Type` | `integer` | 必填 | 公开 |  0=UserText（） 1=ChallengeText（） 2=ForwardUserText（） 3=ReplyUserText（） 4=StickerText（） 5=SearchText（） 6=MusicText（） 9=DrawText（） 10=DrawFinish（） 16=GroupText（） 18=TimeText（） |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Comment create"
+    },
+    {
+      "id": "comment reply",
+      "label": "回复评论",
+      "group": "作品评论",
+      "write": true,
+      "fields": [
+        {
+          "name": "comment-id",
+          "label": "评论 ID",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "text",
+          "label": "评论正文",
+          "type": "string",
+          "required": false,
+          "multiline": true
+        },
+        {
+          "name": "text-file",
+          "label": "从文件读取正文",
+          "type": "file",
+          "required": false,
+          "fileType": "text"
+        },
+        {
+          "name": "video-id",
+          "label": "作品 ID",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/aweme/v1/comment/publish/`；CLI scope：`douyin_comment_write`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `ItemId` | `i64` | 必填 | 公开 |  |\n| `ReplyId` | `i64` | 可选 | 公开 | 如果发布的是一条回复, 则这里填被回复的一级评论id |\n| `ReplyToReplyId` | `i64` | 可选 | 公开 | 如果发布的回复的回复, 则这里填被回复的回复id |\n| `Text` | `string` | 可选 | 公开 |  |\n| `TextExtras` | `list` | 可选 | 公开 | 富文本 |\n| `TextExtras[]` | `object` | 必填 | 公开 |  |\n| `TextExtras[].AwemeId` | `string` | 可选 | 公开 |  |\n| `TextExtras[].ConversationId` | `string` | 可选 | 公开 |  |\n| `TextExtras[].DrawId` | `i64` | 可选 | 公开 |  |\n| `TextExtras[].End` | `i32` | 必填 | 公开 |  |\n| `TextExtras[].HashtagId` | `string` | 必填 | 公开 |  |\n| `TextExtras[].HashtagName` | `string` | 必填 | 公开 |  |\n| `TextExtras[].IsCommerce` | `bool` | 必填 | 公开 |  |\n| `TextExtras[].MusicId` | `i64` | 可选 | 公开 |  |\n| `TextExtras[].SecUid` | `string` | 可选 | 公开 |  |\n| `TextExtras[].Start` | `i32` | 必填 | 公开 |  |\n| `TextExtras[].SubType` | `i32` | 可选 | 公开 |  |\n| `TextExtras[].Type` | `integer` | 必填 | 公开 |  0=UserText（） 1=ChallengeText（） 2=ForwardUserText（） 3=ReplyUserText（） 4=StickerText（） 5=SearchText（） 6=MusicText（） 9=DrawText（） 10=DrawFinish（） 16=GroupText（） 18=TimeText（） |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Comment reply"
+    },
+    {
+      "id": "user profile",
+      "label": "个人资料",
+      "group": "账号资料",
+      "write": false,
+      "fields": [
+        {
+          "name": "extra",
+          "label": "扩展参数",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/user/pack/`；CLI scope：`user.video.list.info`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `Extra` | `string` | 可选 | 公开 | 业务扩展字符串 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Get user profile"
+    },
+    {
+      "id": "user likes",
+      "label": "喜欢的作品",
+      "group": "账号资料",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "20"
+        },
+        {
+          "name": "extra",
+          "label": "扩展参数",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "max-time",
+          "label": "截止时间戳",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "min-time",
+          "label": "起始时间戳",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/video/like_list/`；CLI scope：`user.video.engagement.records`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `Count` | `i32` | 必填 | 公开 | 1–30；过滤后可能少于 Count，不自动补齐 |\n| `Extra` | `string` | 可选 | 公开 | 业务扩展字符串 |\n| `MaxTime` | `i64` | 必填 | 公开 | 点赞行为时间上界，Unix 毫秒（ms），不包含；须大于实际下界 |\n| `MinTime` | `i64` | 可选 | 公开 | 点赞行为时间下界，Unix 毫秒（ms），包含；不传或 0 表示不限制下界 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "List user likes"
+    },
+    {
+      "id": "user favorites",
+      "label": "收藏的作品",
+      "group": "账号资料",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "20"
+        },
+        {
+          "name": "extra",
+          "label": "扩展参数",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "max-time",
+          "label": "截止时间戳",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "min-time",
+          "label": "起始时间戳",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/video/collect_list/`；CLI scope：`user.video.engagement.records`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `Count` | `i32` | 必填 | 公开 | 1–30；过滤后可能少于 Count，不自动补齐 |\n| `Extra` | `string` | 可选 | 公开 | 业务扩展字符串，缺省保持原行为 |\n| `MaxTime` | `i64` | 必填 | 公开 | 收藏行为时间上界，Unix 微秒（µs），包含；必须大于实际下界 |\n| `MinTime` | `i64` | 可选 | 公开 | 收藏行为时间下界，Unix 微秒（µs），不包含；不传或传 0 表示不限制下界 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "List user favorites"
+    },
+    {
+      "id": "user mutuals",
+      "label": "互相关注",
+      "group": "账号资料",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "5"
+        },
+        {
+          "name": "offset",
+          "label": "分页偏移",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`GET /friend/list/`；CLI scope：`friend.list`。\n\n#### query\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `count` | `i64` | 可选 | 公开 | 每页数量，默认5 max_value=100000000 min_value=1 |\n| `offset` | `i64` | 可选 | 公开 | 偏移, 默认0 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "List mutually followed users"
+    },
+    {
+      "id": "user following",
+      "label": "关注列表",
+      "group": "账号资料",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "5"
+        },
+        {
+          "name": "extra",
+          "label": "扩展参数",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "max-time",
+          "label": "截止时间戳",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "min-time",
+          "label": "起始时间戳",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/user/following_list/`；CLI scope：`user.following.list`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `Count` | `i64` | 必填 | 公开 |  |\n| `Extra` | `string` | 可选 | 公开 | 业务扩展字符串，缺省保持原行为 |\n| `MaxTime` | `i64` | 必填 | 公开 | 关注时间上界，Unix 秒（s），包含；0 使用当前时间；须小于 i64 最大值且大于 MinTime |\n| `MinTime` | `i64` | 可选 | 公开 | 关注时间下界，Unix 秒（s），不包含；不传或 0 表示不限制下界 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "List the authorized user's followings"
+    },
+    {
+      "id": "user follower-count",
+      "label": "粉丝数",
+      "group": "账号资料",
+      "write": false,
+      "fields": [],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /data/external/user/follower_count/`；CLI scope：`follower.count`。\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "Get the authorized user's current public follower count"
+    },
+    {
+      "id": "history video",
+      "label": "视频观看记录",
+      "group": "历史记录",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "20"
+        },
+        {
+          "name": "extra",
+          "label": "扩展参数",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "max-time",
+          "label": "截止时间戳",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "min-time",
+          "label": "起始时间戳",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/video/view_list/`；CLI scope：`user.video.engagement.records`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `Count` | `i32` | 必填 | 公开 | 1–30；过滤后可能少于 Count，不自动补齐 |\n| `Extra` | `string` | 可选 | 公开 | 业务扩展字符串，缺省保持原行为 |\n| `MaxTime` | `i64` | 必填 | 公开 | 观看行为时间上界，Unix 毫秒（ms），包含；必须大于实际下界 |\n| `MinTime` | `i64` | 可选 | 公开 | 观看行为时间下界，Unix 毫秒（ms），不包含；不传或传 0 表示不限制下界 实际范围仍受观看历史权限变更时间、清空时间约束 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "List video viewing history"
+    },
+    {
+      "id": "history live",
+      "label": "直播观看记录",
+      "group": "历史记录",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "20"
+        },
+        {
+          "name": "cursor",
+          "label": "分页游标",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/live/watch_record/`；CLI scope：`user.live.view.history`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `AfterCursor` | `i64` | 可选 | 公开 | 查询 cursor 以后的记录 |\n| `AppContext` | `object` | 可选 | 公开 |  |\n| `AppContext.DevicePlatform` | `string` | 可选 | 公开 | 取值 android/iphone/openHarmony 等 |\n| `AppContext.From` | `string` | 可选 | 公开 | 标识流量来源，小花是 xiaohua |\n| `AppContext.VersionCode` | `i64` | 可选 | 公开 |  |\n| `Count` | `i64` | 必填 | 公开 | 需要几条记录，最大值 20 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "List live viewing history"
+    },
+    {
+      "id": "history comment",
+      "label": "评论记录",
+      "group": "历史记录",
+      "write": false,
+      "fields": [
+        {
+          "name": "app-id",
+          "label": "应用标识",
+          "type": "integer",
+          "required": false,
+          "default": "1128",
+          "options": [
+            "1128"
+          ]
+        },
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "20"
+        },
+        {
+          "name": "end-time",
+          "label": "结束时间戳",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "start-time",
+          "label": "开始时间戳",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/video/comment_list/`；CLI scope：`user.video.engagement.records`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `AbParam` | `object` | 可选 | 公开 |  |\n| `AbParam.AbVer` | `object` | 必填 | 公开 |  0=V1（） 1=V2（） 3=V3（该版本不存在，预留） |\n| `AbParam.ClientParameters` | `string` | 可选 | 公开 |  |\n| `AbParam.ClientVersionNames` | `string` | 可选 | 公开 |  |\n| `AbParam.NsClientParameters` | `map` | 可选 | 公开 |  |\n| `AbParam.NsClientParameters._key` | `string` | 必填 | 公开 |  |\n| `AbParam.NsClientParameters._val` | `binary` | 必填 | 公开 |  |\n| `AbParam.NsParameters` | `map` | 可选 | 公开 |  |\n| `AbParam.NsParameters._key` | `string` | 必填 | 公开 |  |\n| `AbParam.NsParameters._val` | `binary` | 必填 | 公开 |  |\n| `AbParam.Parameters` | `string` | 可选 | 公开 |  |\n| `AbParam.RequestData` | `binary` | 可选 | 公开 | 内部保留字段，业务伙伴请勿使用； 用于向未来拓展更多可能的优化方案，包括但不限于：透传 request 和 vidList 等信息； |\n| `AbParam.ReservedWord` | `i64` | 可选 | 公开 | 保留字，SDK 会以 const 的模式约束这个值的具体含义 在满足兼容性和上下一致性的同时，可以表达 63 种状态值 |\n| `AbParam.TranClientParameters` | `map` | 可选 | 公开 |  |\n| `AbParam.TranClientParameters._key` | `string` | 必填 | 公开 |  |\n| `AbParam.TranClientParameters._val` | `binary` | 必填 | 公开 |  |\n| `AbParam.TranParameters` | `map` | 可选 | 公开 | 过渡期参数； 用来解决 old abparam 大多数情况必然被 unmarshal 的性能问题 |\n| `AbParam.TranParameters._key` | `string` | 必填 | 公开 |  |\n| `AbParam.TranParameters._val` | `binary` | 必填 | 公开 |  |\n| `AbParam.VersionNames` | `string` | 可选 | 公开 | 强烈不建议使用的参数 只是为了兼容可能存在的业务正好使用了 vid 并且还接入 SDK 的服务； 在 SDK 内部会通过一些监控手段做到耕细粒度的监控； |\n| `Count` | `i32` | 必填 | 公开 |  |\n| `EndTime` | `i64` | 必填 | 公开 |  |\n| `StartTime` | `i64` | 必填 | 公开 |  |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "List comment history"
+    },
+    {
+      "id": "history search",
+      "label": "搜索记录",
+      "group": "历史记录",
+      "write": false,
+      "fields": [
+        {
+          "name": "count",
+          "label": "每页条数",
+          "type": "integer",
+          "required": false,
+          "default": "20"
+        },
+        {
+          "name": "end-time",
+          "label": "结束时间戳",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "start-time",
+          "label": "开始时间戳",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "字段可用性以实际授权及接口响应为准。\n\n`POST /dy_open_api/v1/doubao/search/query_list/`；CLI scope：`user.serach.history_words`。\n\n#### body\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `caller` | `string` | 可选 | 公开 |  |\n| `cursor` | `map` | 可选 | 公开 |  |\n| `cursor._key` | `i64` | 必填 | 公开 |  |\n| `cursor._val` | `i64` | 必填 | 公开 |  |\n| `end_time_sec` | `i64` | 必填 | 公开 | 查询结束时间，Unix 秒级时间戳，闭区间。 |\n| `limit_per_user` | `i32` | 可选 | 公开 |  |\n| `query_reason` | `string` | 可选 | 公开 |  |\n| `start_time_sec` | `i64` | 必填 | 公开 | 查询起始时间，Unix 秒级时间戳，闭区间。 |\n\n#### header\n\n| 字段路径 | 类型 | 要求 | 开放状态 | 说明 |\n| --- | --- | --- | --- | --- |\n| `content-type` | `string` | 必填 | 公开 | 固定值\"application/json\" |",
+      "description": "List search history"
+    },
+    {
+      "id": "avatar create",
+      "label": "创建分身",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "async-generate-profile",
+          "label": "自动生成人设",
+          "type": "boolean",
+          "required": false,
+          "default": true
+        },
+        {
+          "name": "biz-extra",
+          "label": "业务标识 JSON",
+          "type": "json",
+          "required": false,
+          "default": "{\"source\":\"douyin_cli\"}"
+        },
+        {
+          "name": "ignore-auth-check",
+          "label": "使用官方默认授权检查策略",
+          "type": "boolean",
+          "required": false,
+          "default": true
+        },
+        {
+          "name": "profile",
+          "label": "分身人设",
+          "type": "string",
+          "required": false,
+          "multiline": true
+        }
+      ],
+      "raw": true,
+      "schema": "创建来源固定为 `Source=\"douyin_cli\"`，由 CLI 自动填写，无需用户选择或配置（CLI 无 `--source` 参数）。\n\n```bash\n# 按已发布视频异步生成人设（调用前先提示：“创建分身需要几分钟，请稍等。”）：\ndouyin-open-cli avatar create --yes\n\n# 自填人设（--async-generate-profile 必须显式设为 false）：\ndouyin-open-cli avatar create \\\n  --async-generate-profile=false --profile '用户确认的人设' --yes\n```\n\n| CLI 参数 | 分身请求字段 | 要求 |\n| --- | --- | --- |\n| `--profile` | `Profile`: string | 可选，默认空字符串 |\n| `--async-generate-profile` | `AsyncGenerateProfile`: bool | 默认 true；false 时人设不得为空 |\n| `--ignore-auth-check` | `IgnoreAuthCheck`: bool | 默认 true，可显式设为 false |\n| `--biz-extra` | 不进入分身请求 | Passport 的 JSON 对象，接受 JSON 或 `@FILE` |\n\n省略人设时，字段参数模式发送：\n\n```json\n{\"Source\":\"douyin_cli\",\"Profile\":\"\",\"AsyncGenerateProfile\":true,\"IgnoreAuthCheck\":true}\n```\n\n使用 `--data` 时由 Agent 填入布尔值 `AsyncGenerateProfile`；需要携带 `IgnoreAuthCheck` 时也须自行提供。CLI 自动补充固定的 `Source:\"douyin_cli\"`，其他字段不补默认值；显式传入 `Source` 时只能为 `\"douyin_cli\"`。`Uid` 由平台注入。\n\nCLI 自动先调用 `/passport/open/ai_agent/create/`，再调用 `/dy_open_api/avatar/openapi/create_avatar_openapi/`。两步在发送前校验；`--dry-run` 展示两步而不发送，也不调用设备 SDK。Passport 固定 `aid=1090048`、`agent_id=46`、`need_query=true`、`permissions=im_single_chat,im_group_chat`，没有对应命令行参数。`biz_extra` 默认 `{\"source\":\"douyin_cli\"}`；自定义时保留其他字段，source 仍统一设为 `douyin_cli`。设备、认证及联调限制见 [Passport 创建前置说明](#passport-创建前置说明)。",
+      "description": "先创建对话 bot，再创建分身"
+    },
+    {
+      "id": "avatar agreement confirm",
+      "label": "确认分身协议",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "agreed",
+          "label": "已阅读并同意返回的分身协议",
+          "type": "boolean",
+          "required": true
+        }
+      ],
+      "raw": false,
+      "schema": "保存当前账号对创建法律协议的同意状态，不创建分身。必须先展示服务端协议并取得明确同意；同意应对应同一账号和协议，当前会话已有同意时不重复询问。\n\n```bash\ndouyin-open-cli avatar agreement confirm --agreed --yes\ndouyin-open-cli avatar agreement confirm --data '{\"agreed\":true}' --yes\n```\n\n`--agreed` 映射到布尔字段 `agreed`，必须显式为 true；省略、false、null 或其他类型被拒绝。`--yes` 只确认保存操作，不能替代法律协议同意。\n\n`POST /dy_open_api/avatar/openapi/update_avatar_agreement_openapi/`，请求 `{\"agreed\":true}`，`uid` 由网关注入。重复确认保留首次确认时间，无需公开查询命令。\n\n仅有效成功响应中的 `agreed=true` 才确认保存成功，无需 `BaseResp`。false、缺失或类型错误时停止后续创建，说明无法确认协议是否保存；网关及服务端错误保留原文。成功后在原创建授权范围内重新执行创建。",
+      "description": "确认同意创建分身的法律协议"
+    },
+    {
+      "id": "avatar biz runtime update",
+      "label": "切换分身运行方式",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "biz-id",
+          "label": "场景",
+          "type": "string",
+          "required": true,
+          "options": [
+            "comment",
+            "format",
+            "im_doppe_single_chat"
+          ]
+        },
+        {
+          "name": "is-douyin-cli-external-biz-id",
+          "label": "使用自建分身服务",
+          "type": "boolean",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "切换已有场景的服务方式，保留开通状态、其他配置及分身可见性，不改变分身创建来源，也不自动开通场景。\n\n```bash\ndouyin-open-cli avatar biz runtime update --biz-id format \\\n  --is-douyin-cli-external-biz-id=false --yes\ndouyin-open-cli avatar biz runtime update --biz-id format \\\n  --is-douyin-cli-external-biz-id=true --yes\n```\n\n| CLI 参数 | 请求字段 | 要求 |\n| --- | --- | --- |\n| `--biz-id` | `BizId`: string | 必填，已有场景标识 |\n| `--is-douyin-cli-external-biz-id` | `IsDouyinCLIExternalBizId`: bool | 必须显式传 true 或 false |\n\n`POST /dy_open_api/avatar/openapi/update_avatar_biz_runtime_openapi/`。请求仅含这两个业务字段；`--data` 也不能传 `Source`、身份字段、`Base` 或整份配置。\n\n成功返回 `BizId`、`IsDouyinCLIExternalBizId`、`Changed`；`Changed=false` 表示已经是目标服务方式，仍为成功。可用 `biz list` 核对已开通场景。配置不存在、切换失败或响应无法确认时按服务返回处理，先核对实际状态，不自动重发或追加关闭、开通。",
+      "description": "切换场景运行时，保留原有开通状态"
+    },
+    {
+      "id": "avatar biz list",
+      "label": "分身场景",
+      "group": "AI 分身",
+      "write": false,
+      "fields": [],
+      "raw": true,
+      "schema": "```bash\ndouyin-open-cli avatar biz list\n```\n\n无需填写业务参数，默认请求 `{\"Source\":3}`。场景查询、开通和关闭统一使用 CLI 默认的整数 `Source=3`，无需传 `--source` 或让用户配置。使用 `--data` 时由 Agent 在原始 JSON 中填入 `Source:3`，CLI 不补默认值。\n\n返回去重、排序后的公开场景列表：\n\n- `BizIdList`：内部与外部已开通场景的并集。\n- `ExternalBizIdList`：使用自建场景 Agent 服务的已开通场景，是前者的子集，默认空列表；仅 `Source=3` 返回外部场景数据。\n\n两份列表使用同一配置映射和过滤，未配置场景不返回。例如评论使用抖音内部服务、AI 聊天使用自建场景 Agent 服务，返回 `BizIdList=[\"comment\",\"format\"]`、`ExternalBizIdList=[\"format\"]`。\n\n| 目标状态 | 列表确认规则 |\n| --- | --- |\n| 已开通，使用内部服务 | 场景在 `BizIdList` 中，不在 `ExternalBizIdList` 中 |\n| 已开通，使用自建场景 Agent 服务 | 场景在两份列表中 |\n| 已关闭 | 场景不在 `BizIdList` 中；返回外部列表时也须不在其中 |",
+      "description": "查看分身已开通的功能"
+    },
+    {
+      "id": "avatar biz activate",
+      "label": "开通分身场景",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "biz-id",
+          "label": "场景",
+          "type": "string",
+          "required": true,
+          "options": [
+            "comment",
+            "format",
+            "im_doppe_single_chat"
+          ]
+        },
+        {
+          "name": "disable-avatar-entry",
+          "label": "隐藏分身入口",
+          "type": "boolean",
+          "required": false
+        },
+        {
+          "name": "is-douyin-cli-external-biz-id",
+          "label": "使用自建分身服务",
+          "type": "boolean",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "开通场景并选择服务方式。执行前按 [3.2 开通场景](#32-开通场景avatar-biz-activate) 确认服务选择及自建场景 Agent 部署。\n\n```bash\n# 抖音内部服务：\ndouyin-open-cli avatar biz activate --biz-id format --yes\n\n# 已部署的自建场景 Agent 服务：\ndouyin-open-cli avatar biz activate --biz-id format \\\n  --is-douyin-cli-external-biz-id=true --yes\n```\n\n| CLI 参数 | 请求字段 | 要求 |\n| --- | --- | --- |\n| `--biz-id` | `BizId`: string | 必填，仅传 `comment` / `format` / `im_doppe_single_chat` |\n| `--source` | `Source`: int | 使用默认值 3，无需传参；`--data` 须填入 `Source:3` |\n| `--is-douyin-cli-external-biz-id` | `IsDouyinCLIExternalBizId`: bool | 默认 false；true 使用自建场景 Agent 服务 |\n| `--disable-avatar-entry` | `DisableAvatarEntry`: bool | 可选，仅部分场景生效，当前页面注明 Format 场景 |\n\n响应缺少可解析成功状态时，CLI 查询场景列表：目标须在 `BizIdList` 中，且 `ExternalBizIdList` 与本次服务选择一致，缺少外部列表则无法确认。确认后返回 `{\"BizId\":\"format\",\"Active\":true}`，外部开通还含 `IsDouyinCLIExternalBizId:true`。指定 `DisableAvatarEntry=true` 时，列表不能确认入口状态，缺少成功状态仍返回 `WRITE_OUTCOME_UNKNOWN`。",
+      "description": "开通分身功能"
+    },
+    {
+      "id": "avatar biz close",
+      "label": "关闭分身场景",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "biz-id",
+          "label": "场景",
+          "type": "string",
+          "required": true,
+          "options": [
+            "comment",
+            "format",
+            "im_doppe_single_chat"
+          ]
+        }
+      ],
+      "raw": true,
+      "schema": "```bash\ndouyin-open-cli avatar biz close --biz-id format --yes\n```\n\n`--biz-id` 必填，操作来源使用默认 `Source=3`，无需传 `--source`。使用 `--data` 时由 Agent 填入 `Source:3`。\n\n响应缺少可解析成功状态时，CLI 用场景查询权限核对目标不在 `BizIdList` 中；返回外部列表时也须不在其中。确认后返回 `{\"BizId\":\"format\",\"Active\":false}`，否则保留 `WRITE_OUTCOME_UNKNOWN`，不自动重试。",
+      "description": "关闭分身功能"
+    },
+    {
+      "id": "avatar profile get",
+      "label": "查看分身人设",
+      "group": "AI 分身",
+      "write": false,
+      "fields": [],
+      "raw": true,
+      "schema": "查询在线人设，无业务参数，请求 `{}`，返回 `OnlineConfigKey` 和 `OnlineProfile`。\n\n```bash\ndouyin-open-cli avatar profile get\n```",
+      "description": "查询分身在线人设"
+    },
+    {
+      "id": "avatar profile update",
+      "label": "修改分身人设",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "profile",
+          "label": "分身人设",
+          "type": "string",
+          "required": true,
+          "multiline": true
+        }
+      ],
+      "raw": true,
+      "schema": "`--profile` 必填，须为非空白人设，对应请求 `{\"Profile\":\"新介绍\"}`。\n\n```bash\ndouyin-open-cli avatar profile update --profile '用户确认的新介绍' --yes\n```\n\n审核拒绝时，CLI 返回非零 `BaseResp.StatusCode`，保留 `StatusMessage` 中的原因，由用户修改后再提交。\n\n响应缺少可解析成功状态时，CLI 查询在线人设，仅 `OnlineProfile` 与提交内容完全一致才确认成功。该确认需要 `aweme_ai.avatar.openapi_profile` 权限；查询失败、无效或内容不一致时保留 `WRITE_OUTCOME_UNKNOWN`。明确的网关 `API_ERROR` 不被查询结果覆盖，不自动重试更新。",
+      "description": "更新分身人设"
+    },
+    {
+      "id": "avatar message send",
+      "label": "发送 AI 聊天消息",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "biz-id",
+          "label": "场景",
+          "type": "string",
+          "required": true,
+          "options": [
+            "format"
+          ]
+        },
+        {
+          "name": "content",
+          "label": "消息内容 JSON",
+          "type": "string",
+          "required": true,
+          "multiline": true
+        },
+        {
+          "name": "params",
+          "label": "发送配置 JSON",
+          "type": "json",
+          "required": false,
+          "default": "{\"disable_send\":false}"
+        },
+        {
+          "name": "user-id",
+          "label": "接收用户 ID",
+          "type": "integer",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "`POST /dy_open_api/avatar/openapi/avatar_send_message_openapi/`，复用 scope `aweme_ai.avatar.openapi_profile_write`。仅支持 AI 聊天，普通参数必须使用 `--biz-id format`，`--data` 中必须填写 `\"biz_id\":\"format\"`；其他值会在本地被拒绝。发送参数较复杂时使用 UTF-8 JSON 文件：\n\n```bash\ndouyin-open-cli avatar message send --data @message.json --yes\n\n# 直接传入接收方和消息内容，使用默认推送配置：\ndouyin-open-cli avatar message send --biz-id format \\\n  --user-id '<接收用户 ID>' \\\n  --content '[{\"type\":0,\"content\":\"你好！\",\"multi_content\":[]}]' --yes\n```\n\n| CLI 参数 | 请求字段 | 要求 |\n| --- | --- | --- |\n| `--biz-id` | `biz_id`: string | 必填，只允许 `format`（AI 聊天） |\n| `--user-id` | `user_id`: Int64 | 普通参数默认 0；接收用户 ID，网关配置了 UID/OpenID 转换，实际可用标识需在线上验证 |\n| `--role-type` | `role_type`: int | 固定为 0（分身），普通参数可省略；`--data` 必须显式填写 0，其他值会在本地被拒绝 |\n| `--content` | `content`: string | 顶层消息内容，使用符合接口约定的 FORMAT JSON 字符串；与 `params` 同级 |\n| `--params` | `params`: object | 可省略，默认 `{\"disable_send\":false}`；显式传入时须为非空 JSON 对象，可用 `@FILE`；发送为对象，不是字符串 |\n| `--data` | 完整请求 | 与上述字段参数互斥；必须填写 `biz_id`、`user_id`、`role_type`、`params`，其中 `biz_id` 只能为 `format`，`role_type` 只能为 0，不补默认值 |\n\n`avatar_uid` 为网关注入的当前授权用户 Int64，不提供参数，也不能通过 `--data` 覆盖。外层字段使用小写下划线，与人设接口的 `Profile` 等字段不同。\n\n`content` 通过顶层字段传递，不放在 `params` 内；使用 `--data` 时同样填写顶层 `content` 字符串。上述纯文本示例使用消息类型 `type=0`，CLI 原样保留消息内容，不自动转换格式。\n\n普通参数模式省略 `--params` 时，CLI 发送 `{\"disable_send\":false}`。显式传入 `--params` 或使用 `--data` 时，CLI 保留嵌套结构与整数精度，不补推送设置；`--data` 仍须显式填写 `params`。推送配置包括：\n\n| params 字段 | 类型 | 说明 |\n| --- | --- | --- |\n| `disable_send` | bool | 不允许实际发送；它是服务端参数，不等同于本地 `--dry-run` |\n| `disable_inner_push` | bool | 不允许站内推送 |\n| `disable_outer_push` | bool | 不允许站外推送 |\n| `enable_create_conversation` | bool | 是否允许创建会话，页面说明默认不允许 |\n| `visible_users` | Int64[] | 指定可见用户列表，页面说明不传则全员可见；网关配置 UID/OpenID 转换 |\n\n上述列表用于识别已核对的字段，不替代完整消息格式契约；CLI 只校验 `params` 为非空 JSON 对象，嵌套字段由服务端按契约校验。不得凭字段名臆造卡片内容或未核实的场景支持范围。\n\n接口定义中的 `source`、`message_content` 是其他顶层字段，当前 CLI 未提供对应参数，不能放进 `params` 代替。\n\n| 返回结果 | CLI 判定与处理 |\n| --- | --- |\n| `error_code=0` 且 `req_id` 非空 | 接口报告完全成功，保留本次请求标识 |\n| `error_code=1` | `MESSAGE_SELF_VISIBLE`：命中安全策略，消息仅发送方可见，不算接收方已收到 |\n| `error_code=2` | `API_ERROR`：命中安全策略，发送失败 |\n| `error_code=3` | `API_ERROR`：其他发送失败 |\n| 状态缺失、类型非法、未知状态，或成功回执缺少有效 `req_id` | `WRITE_OUTCOME_UNKNOWN`：先核对端内消息记录，不自动重发 |\n\n失败时 `data` 仍保留服务端回执。本地预览不证明线上路由、身份转换或实际投递已验证。",
+      "description": "仅向 AI 聊天推送分身消息并核对发送结果"
+    },
+    {
+      "id": "avatar comment create",
+      "label": "分身回复评论",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "comment",
+          "label": "评论目标 JSON",
+          "type": "json",
+          "required": true
+        },
+        {
+          "name": "comment-text",
+          "label": "回复正文",
+          "type": "string",
+          "required": true,
+          "multiline": true
+        },
+        {
+          "name": "create-comment-extra",
+          "label": "评论附加 JSON",
+          "type": "json",
+          "required": false,
+          "default": "{\"ai_clone_cmt\":1,\"ai_clone_cmt_type\":0}"
+        },
+        {
+          "name": "rich-text-extra",
+          "label": "富文本 JSON",
+          "type": "json",
+          "required": false
+        }
+      ],
+      "raw": true,
+      "schema": "`POST /dy_open_api/avatar/openapi/create_comment_openapi/`，scope 为 `aweme_ai.avatar.openapi_comment`。该接口仅支持分身回复已有评论，不能直接发表评论；调用时必须指定被回复评论。\n\n```bash\n# 回复一级评论：\ndouyin-open-cli avatar comment create \\\n  --comment '{\"video_id\":2,\"level\":1,\"comment_id\":3}' \\\n  --comment-text '用户确认的回复正文' --yes\n\n# 回复二级及更深评论：\ndouyin-open-cli avatar comment create \\\n  --comment '{\"video_id\":2,\"level\":2,\"comment_id\":3,\"parent_id\":4}' \\\n  --comment-text '用户确认的回复正文' --yes\n\n# 完整请求文件：\ndouyin-open-cli avatar comment create --data @avatar-comment.json --yes\n```\n\n| CLI 参数 | 请求字段 | 要求 |\n| --- | --- | --- |\n| `--comment` | `comment`: object | 必填回评目标 JSON 或 `@FILE`，包含作品与被回复评论 ID，作为嵌套对象发送 |\n| `--comment-text` | `comment_text`: string | 顶层正文；可省略，但命令不生成回复内容，应传用户确认的正文 |\n| `--create-comment-extra` | `create_comment_extra`: string | 包含合法 JSON 的字符串；普通参数默认 `{\"ai_clone_cmt\":1,\"ai_clone_cmt_type\":0}` |\n| `--rich-text-extra` | `rich_text_extra`: object | 可选富文本附加对象，支持 JSON 或 `@FILE` |\n| `--data` | 完整请求 | 与上述字段参数互斥，使用真实字段名；不补普通参数默认值 |\n\n| comment 字段 | 类型 | 说明 |\n| --- | --- | --- |\n| `video_id` | Int64 | 必填正整数，目标作品 |\n| `level` | 正整数 | 调用时显式填写：1 回复一级评论，2 及以上回复更深层评论；不使用 0 |\n| `comment_id` | Int64 | 必填正整数，被回复评论的 ID；不能省略、为空或使用 0 |\n| `parent_id` | Int64 | 非负整数；`level>=2` 时必须为正数，表示父评论 |\n| `avatar_uid` | Int64 | 由网关注入，不传入，CLI 拒绝覆盖 |\n\n回评正文放在顶层 `comment_text`，不能放到 `comment.text` 或顶层 `text`。JSON 对象保留嵌套结构和 64 位整数精度。请求必须包含被回复评论的正整数 `comment_id`，示例中的 ID 应替换为实际作品与评论 ID。\n\n`status_code=0` 表示接口报告成功；`comment_id` 可由网关省略，省略时不虚构 ID，返回时必须是正 Int64。非零状态为 `API_ERROR`，保留 `status_message` 原因；缺少有效状态或返回无效 ID 时为 `WRITE_OUTCOME_UNKNOWN`。HTTP 200 不单独证明成功，失败回执仍保留在 `data`，结果未知时先核对评论记录，不自动重发。",
+      "description": "回复已有作品评论；与直播弹幕和普通账号评论分开。"
+    },
+    {
+      "id": "avatar voice config",
+      "label": "音色录制要求",
+      "group": "AI 分身",
+      "write": false,
+      "fields": [],
+      "raw": true,
+      "schema": "```bash\ndouyin-open-cli avatar voice config\n```\n\n无业务参数，请求 `{}`。返回非空字符串 `record_text`（录音文案）和 `preview_text`（默认试听文案）。",
+      "description": "获取录音与默认试听文案"
+    },
+    {
+      "id": "avatar voice create",
+      "label": "创建分身音色",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "audio-data",
+          "label": "录音文件",
+          "type": "file",
+          "required": true,
+          "fileType": "audio"
+        },
+        {
+          "name": "audio-format",
+          "label": "录音格式",
+          "type": "string",
+          "required": false,
+          "default": "m4a",
+          "options": [
+            "m4a",
+            "mp3",
+            "wav"
+          ]
+        },
+        {
+          "name": "audio-text",
+          "label": "录音文字",
+          "type": "string",
+          "required": false,
+          "multiline": true
+        }
+      ],
+      "raw": false,
+      "schema": "上传录音并异步创建、保存音色；替换已有音色也使用此命令。\n\n```bash\ndouyin-open-cli avatar voice create --audio-data @voice.m4a \\\n  --audio-format m4a --audio-text '本次实际朗读的文本' --yes\n```\n\n| CLI 参数 | 请求字段 | 要求 |\n| --- | --- | --- |\n| `--audio-data` | `audio_data`: Base64 string | 必填，参数接受标准 Base64 或 `@FILE`，文件由 CLI 编码；对应后端 binary |\n| `--audio-format` | `audio_format`: string | 默认 m4a，支持 m4a/mp3/wav；参数去空白、转小写，须与实际格式一致 |\n| `--audio-text` | `audio_text`: string | 可选，本次录音实际朗读或转录文本 |\n\n原音频须非空且不超过 8 MiB，Base64 不带 `data:audio/...;base64,` 前缀。文件后缀不会自动改变格式，mp3/wav 须显式指定。`--dry-run` 会展示编码后的请求。\n\n`--data` 中 `audio_data` 必须已经是 Base64，不能为路径或 `@FILE`。最小请求 `{\"audio_data\":\"<音频Base64>\"}`，不补 `audio_format`；省略或空字符串由服务端默认 m4a。原始 JSON 上限 12 MiB。\n\n仅 `accepted=true` 且 `tos_object_key` 非空才确认异步受理，无需 `BaseResp`。false 为业务错误；受理标记或对象 Key 无效时保留 `WRITE_OUTCOME_UNKNOWN`，先查询，避免重复创建。受理不代表生成完成，按 [2.3 音色流程](#23-编辑--克隆分身音色) 核对本次结果。",
+      "description": "上传录音并异步创建和保存分身音色"
+    },
+    {
+      "id": "avatar voice query",
+      "label": "查询分身音色",
+      "group": "AI 分身",
+      "write": false,
+      "fields": [],
+      "raw": true,
+      "schema": "```bash\ndouyin-open-cli avatar voice query\n```\n\n无业务参数，请求 `{}`。有效响应必须包含 `generate_status`（Int32）和 `has_avatar_voice`（bool）；可选返回 `resource_path`（string）、`voice_ids`（字符串映射）。\n\n| generate_status | 含义 |\n| --- | --- |\n| 0 | 未知或未创建 |\n| 1 | 生成中 |\n| 2 | 完成 |\n| 3 | 失败 |\n| 4 | 视频提取 |\n\n查询成功只表示状态已读取，命令不自动轮询。确认本次新音色完成时，必须同时核对 `generate_status=2`、`has_avatar_voice=true`，以及 `resource_path` 与本次创建返回的 `tos_object_key` 一致。按实际状态说明正在生成、已生成或失败，回复时省略音色 ID。",
+      "description": "查询本人已保存音色与生成状态"
+    },
+    {
+      "id": "avatar voice preview",
+      "label": "试听分身音色",
+      "group": "AI 分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "input",
+          "label": "试听文字",
+          "type": "string",
+          "required": false,
+          "multiline": true
+        }
+      ],
+      "raw": true,
+      "schema": "```bash\ndouyin-open-cli avatar voice preview\ndouyin-open-cli avatar voice preview --input '你好，这是我的分身音色。'\n```\n\n`--input` 对应可选字符串 `input`，非空白且最多 500 个 Unicode 字符。省略或参数显式为空时发送 `{}`，使用服务端默认文案；原始 JSON 的 `{\"input\":\"\"}` 被拒绝。\n\n有效响应包含 `audio_url`、`voice_id`、`voice_type`（Int32，当前 1–7），`audio_uri` 可选。音色由服务端选择，客户端只提供文本（省略 `--input` 时使用默认试听文案）；没有可试听的已保存音色时按业务错误处理。向用户提供 `audio_url`，链接文字可为“试听音频”，省略音色 ID 和类型编码。",
+      "description": "使用已保存音色合成试听音频"
+    },
+    {
+      "id": "high-code-avatar get",
+      "label": "模板与已发布代码",
+      "group": "自建分身",
+      "write": false,
+      "fields": [],
+      "raw": true,
+      "schema": "`GET /dy_open_api/high_code_avatar/openapi/query/`；scope：`aweme_ai.avatar.manage`。\n\n| Body 字段 | 类型 | 要求 | 说明 |\n| --- | --- | --- | --- |\n| `DouyinUserID` | Int64 | 网关注入，不传 | 由当前授权账号确定 |",
+      "description": "查询分身、模板或已发布代码包供二次开发"
+    },
+    {
+      "id": "high-code-avatar code upload",
+      "label": "上传代码包",
+      "group": "自建分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "file",
+          "label": "上传文件",
+          "type": "file",
+          "required": true,
+          "fileType": "zip"
+        }
+      ],
+      "raw": false,
+      "schema": "`POST /dy_open_api/high_code_avatar/openapi/code/upload/`；scope：`aweme_ai.avatar.manage`。\n\n| Body 字段 | 类型 | 要求 | 说明 |\n| --- | --- | --- | --- |\n| `DouyinUserID` | Int64 | 网关注入，不传 | 由当前授权账号确定 |\n| `Code` | Binary | 必填 | HTTP JSON 中为标准 Base64 字符串 |",
+      "description": "上传 ZIP 代码包（最大 20 MiB）"
+    },
+    {
+      "id": "high-code-avatar publish start",
+      "label": "发布自建分身",
+      "group": "自建分身",
+      "write": true,
+      "fields": [
+        {
+          "name": "code-artifact-url",
+          "label": "已上传代码包地址",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "raw": true,
+      "schema": "`POST /dy_open_api/high_code_avatar/openapi/publish/`；scope：`aweme_ai.avatar.manage`。\n\n| Body 字段 | 类型 | 要求 | 说明 |\n| --- | --- | --- | --- |\n| `DouyinUserID` | Int64 | 网关注入，不传 | 由当前授权账号确定 |\n| `CodeArtifactURL` | String | 必填 | 上传或查询返回的代码包 URL |",
+      "description": "受理异步发布（不等待部署完成）"
+    },
+    {
+      "id": "high-code-avatar publish status",
+      "label": "部署进度",
+      "group": "自建分身",
+      "write": false,
+      "fields": [],
+      "raw": true,
+      "schema": "`GET /dy_open_api/high_code_avatar/openapi/publish/status/query/`；scope：`aweme_ai.avatar.manage`。\n\n| Body 字段 | 类型 | 要求 | 说明 |\n| --- | --- | --- | --- |\n| `DouyinUserID` | Int64 | 网关注入，不传 | 由当前授权账号确定 |",
+      "description": "查询该用户最近一次发布进度"
+    }
+  ]
+}

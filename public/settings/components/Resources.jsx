@@ -5,6 +5,7 @@ import {api} from '../services/api';
 import {desktopAction,nativeWindow,stageURL} from '../services/desktop';
 import {Panel} from './shared';
 import {ComputeResources,cudaBusy} from './ComputeResources';
+import {OfficialCliResource} from './OfficialCli';
 
 const labels={missing:'缺少',incomplete:'大小不符',unreadable:'不可读取',invalid:'不是文件'};
 const formatBytes=n=>n>=1024**3?(n/1024**3).toFixed(2)+' GiB':n>=1024**2?(n/1024**2).toFixed(1)+' MiB':Math.ceil(n/1024)+' KiB';
@@ -26,7 +27,7 @@ function VoiceResource({live}){
     ...p.issues.map(x=>({path:'feiyu-gentle/'+x.file,text:labels[x.status]||'需检查'}))
   ]:[];
   const mode=inventory?.installMode;
-  const canInstall=mode==='source'||(mode==='desktop'&&nativeWindow);
+  const canInstall=['source','managed'].includes(mode)||(mode==='desktop'&&nativeWindow);
   const needInstall=!!p && (installed===false||failed);
   const canLoad=installed && !installing && !loading && (failed||voice.phase!=='ready');
   const alive=online&&!installing&&!loading;
@@ -54,13 +55,14 @@ function VoiceResource({live}){
         disabled={!alive||!!busy||repairingActiveEnv} loading={installing||busy==='voice-install'} onClick={download}>
         {installing?'下载中':installed?'校验并修复':p?.present?'补齐声库文件':'下载温柔声库'}</Button>}
       {mode==='desktop'&&nativeWindow&&installing&&<Button onClick={()=>desktopAction('cancelDownload')}>取消下载</Button>}
+      {mode==='managed'&&installing&&<Button onClick={()=>void run('voice-cancel',()=>api.cancelVoice())}>取消下载</Button>}
       {mode==='desktop'&&nativeWindow&&inventory?.logs?.install&&setup.installLog!==false&&<Button type="link" onClick={()=>desktopAction('installLog')}>查看安装日志</Button>}
     </div>
     {needInstall&&!canInstall&&mode&&<p className="resource-hint">{mode==='desktop'?'请在桌面的「直播设置 → 资源中心」下载声库。':'请使用源码安装命令 npm run setup:voice 补齐声库。'}</p>}
     <Detail items={items}/>
   </section>;
 }
-export function Resources({live,monitor,active,go}){
+export function Resources({live,monitor,active,go,official}){
   const {inventory,inventoryBusy,refresh,online,snapshot,visible}=live;
   const {message}=App.useApp();
   const installing=snapshot?.setup?.phase==='installing';
@@ -77,6 +79,7 @@ export function Resources({live,monitor,active,go}){
     loading={inventoryBusy||live.busy==='resource-check'} onClick={()=>void live.run('resource-check',()=>Promise.all([refresh(),api.checkDevice()]))}>重新检查</Button>}>
     <VoiceResource live={live}/>
     <ComputeResources live={live}/>
+    <OfficialCliResource official={official} go={go}/>
     <section className="resource-section" aria-labelledby="other-resources"><h3 id="other-resources">其他资源</h3>
       <dl className="resource-list">
         <Row label="云端回复模型"><span>{model}</span><Button type="link" size="small" onClick={()=>go('model')}>配置模型</Button></Row>

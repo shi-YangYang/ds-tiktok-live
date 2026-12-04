@@ -1,6 +1,7 @@
 // Windows source development uses the project environment, not the installer's runtimes.
-export const bundledWindows = process.platform === 'win32' && process.env.FISH_DESKTOP === '1'
+export const bundledDesktop = ['win32','darwin'].includes(process.platform) && process.env.FISH_DESKTOP === '1'
   && process.env.FISH_DESKTOP_SOURCE !== '1';
+export const bundledWindows = bundledDesktop && process.platform === 'win32';
 
 // Completion comes from the owned installer (the private parent pipe on Windows).
 // Files on disk are an installation check, not a successful model load.

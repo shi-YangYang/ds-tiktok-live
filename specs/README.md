@@ -13,6 +13,9 @@
 - [011 · 按需准备显卡推理](spec-011-on-demand-gpu/spec.md)
 - [012 · 自动回复直播评论](spec-012-comment-replies/spec.md)
 - [013 · 大肥鱼的直播说话方式](spec-013-character-replies/spec.md)
+- [014 · 老板巡岗与今日小任务](spec-014-desk-play/spec.md)
+- [015 · 抖音官方 CLI 桌面集成](spec-015-official-cli/spec.md)
+- [016 · Mac Apple 芯片版与 Windows x64 发布](spec-016-desktop-releases/spec.md)
 
 涉及多页联动或改变用户行为时，复制 [_template](_template/) 到 `spec-编号-短名/`，按下面的顺序维护：
 

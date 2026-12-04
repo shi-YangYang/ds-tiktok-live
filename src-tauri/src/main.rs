@@ -15,6 +15,38 @@ const PROGRAM: &str = "【大肥鱼】";
 const SETTINGS: &str = "ds-live · 直播设置";
 const WEBVIEW_ARGS: &str = "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
+fn official_link(raw: &str) -> Option<Url> {
+    let url = Url::parse(raw).ok()?;
+    let host = url.host_str()?;
+    let domains = ["douyin.com", "open-douyin.com", "douyinpic.com", "douyincdn.com", "douyinstatic.com", "draftstatic.com", "byteimg.com", "bytedance.com", "amemv.com", "volces.com", "volccdn.com", "ibytedtos.com"];
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some()
+        || !domains.iter().any(|d| host == *d || host.ends_with(&format!(".{d}"))) { return None; }
+    Some(url)
+}
+fn open_official_link(raw: &str) -> Result<(), String> {
+    let url = official_link(raw).ok_or("只允许打开抖音官方 HTTPS 链接。")?;
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("/usr/bin/open");
+    #[cfg(windows)]
+    let mut command = std::process::Command::new(std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("explorer.exe"));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(url.as_str()).spawn().map_err(|_| "无法打开系统浏览器，请复制链接。".to_string())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod official_link_tests {
+    use super::official_link;
+    #[test]
+    fn only_official_https_links() {
+        assert!(official_link("https://lf-aihub.douyinpic.com/guide.md").is_some());
+        for url in ["file:///etc/passwd", "http://open.douyin.com/", "https://douyin.com.evil.test/", "https://user:secret@open.douyin.com/", "https://127.0.0.1/", "https://172.16.0.1/", "https://example.com/"] {
+            assert!(official_link(url).is_none(), "{url}");
+        }
+    }
+}
+
 #[derive(Default)]
 struct Diagnostic(Mutex<Option<String>>);
 
@@ -120,6 +152,14 @@ fn show_panel(app: &AppHandle, which: Panel, port: u16) -> Result<(), String> {
             }
             let bare = url.query().is_none() && url.fragment().is_none();
             match (which, url.path()) {
+                (Panel::Settings, "/desktop-ui/open-official-link") => {
+                    if let Some((_, target)) = url.query_pairs().find(|(k, _)| k == "url") {
+                        if let Err(e) = open_official_link(&target) {
+                            if let Some(settings) = handle.get_webview_window("settings") { tell(&settings, &e); }
+                        }
+                    }
+                    false
+                }
                 (Panel::Settings, "/settings") | (Panel::Stage, "/stage") => true,
                 // Some engines send subframe navigations to this hook. A silent
                 // preview is a regular document, never a request for a new stage.

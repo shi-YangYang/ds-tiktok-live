@@ -2,7 +2,9 @@ import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {App, ConfigProvider, Tabs, theme} from 'antd';
 import zhCN from 'antd/es/locale/zh_CN';
-import {Cloud, FlaskConical, Layers, RadioTower, Sparkles} from 'lucide-react';
+import {Cloud, FlaskConical, Layers, RadioTower, Sparkles, PanelsTopLeft} from 'lucide-react';
+import {OfficialCli} from './components/OfficialCli';
+import {useOfficialCli} from './services/official';
 import {settingsView} from './services/desktop';
 import {useLiveSettings} from './services/session';
 import {Room} from './components/Room';
@@ -39,6 +41,7 @@ function useMatch(query){
 }
 function Studio(){
   const live=useLiveSettings(), [tab,setTab]=useState('room');
+  const official=useOfficialCli(tab==='official'||tab==='resources');
   const compact=useMatch('(max-width: 575px)'),compactStudio=useMatch('(max-width: 940px)');
   const title=settingsView?'直播设置':'导播台',inlineMonitor=!settingsView&&compactStudio;
   const items=[
@@ -46,8 +49,9 @@ function Studio(){
     {key:'autonomy',label:'自主内容',icon:<Sparkles/>,children:<Autonomy live={live}/>},
     {key:'trial',label:'本机试播',icon:<FlaskConical/>,children:<Trial live={live} go={setTab}/>},
     {key:'model',label:'回复模型',icon:<Cloud/>,children:<ReplyModel live={live}/>},
+    {key:'official',label:'抖音工具',icon:<PanelsTopLeft/>,children:<OfficialCli official={official} go={setTab} active={tab==='official'}/>},
     {key:'resources',label:'资源中心',icon:<Layers/>,forceRender:inlineMonitor,
-      children:<Resources live={live} go={setTab} active={tab==='resources'} monitor={inlineMonitor?<Monitor live={live}/>:null}/>}
+      children:<Resources live={live} official={official} go={setTab} active={tab==='resources'} monitor={inlineMonitor?<Monitor live={live}/>:null}/>}
   ];
   useEffect(()=>{document.title='ds-live · '+title;},[title]);
   return <div className={'shell '+(settingsView?'settings-view':'studio-view')}>

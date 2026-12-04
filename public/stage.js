@@ -116,6 +116,13 @@ function syncWaiting(items){
 async function receive(s){
   state=s;syncWaiting([...(s.gift?.waiting||[]),...(s.waiting||[])]);
   syncGiftGuide(s.gift?.guide||[]);
+  const task=s.story?.task,patrol=s.story?.patrol;
+  const storySummary=document.querySelector('#storySummary');
+  if(storySummary){
+    const summary=task?'今日任务：'+task.title+'，'+task.stepTitle+'；完成 '+task.completed+' / '+task.total+' 项。'+
+      (patrol?.phase&&patrol.phase!=='idle'?patrol.title+'，'+patrol.detail+'。':'')+(s.story.paused?'剧情暂停，先回应观众。':''):'';
+    if(storySummary.textContent!==summary)storySummary.textContent=summary;
+  }
   if(s.shift){
     const sh=s.shift;
     canvas.dataset.shift=sh.mode;canvas.dataset.remainingSeconds=sh.remainingSeconds;canvas.dataset.focusSeconds=sh.focusSeconds;
@@ -161,7 +168,7 @@ function frame(ts){
   const isGift=(working||display)?.kind==='gift',isProgram=(working||display)?.kind==='program';
   const currentStatus=isProgram&&(working||inTime||display&&chatOpacity>0)?'【聊一聊】':working?'【思考中】':inTime?(isGift?'【答谢中】':'【回答中】'):display&&chatOpacity>0?(isGift?'【已答谢】':'【已回答】'):'';
   const giftAct=inTime&&turn.kind==='gift'?{action:turn.action,user:turn.user,gift:turn.gift,startedAt:turn.startAt,endsAt:turn.startAt+turn.duration}:null;
-  const view={display,speaking,working,caption,shift:state.shift,chatOpacity,waiting,currentStatus,giftAct,giftGuide};
+  const view={display,speaking,working,caption,shift:state.shift,story:state.story,chatOpacity,waiting,currentStatus,giftAct,giftGuide};
   if(statusNode.textContent!==currentStatus)statusNode.textContent=currentStatus;
   const a=sampleAmp(turn,now);envelope=a>envelope?a:envelope*.67;
   const id=speaking?turn.id:'';if(canvas.dataset.playing!==id)canvas.dataset.playing=id;

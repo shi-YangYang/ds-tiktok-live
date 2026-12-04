@@ -122,7 +122,7 @@ impl Paths {
         let node = if cfg!(windows) {
             service.join("node.exe")
         } else {
-            PathBuf::from("node")
+            service.join("node")
         };
         Ok(Self {
             node,

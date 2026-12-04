@@ -348,6 +348,19 @@ function giftProgress(scene){
 }
 const giftMode={alert:'think',cover:'type',peek:'scan'};
 const giftLabel={heart:'爱心收到',flower:'闭眼闻花',alert:'老板巡岗',cover:'假装工作',peek:'再瞄一眼',resume:'掩护成功'};
+const patrolLabels={warning:'脚步声靠近',cover:'快速装忙',inspection:'老板检查',result:'巡岗结束'};
+function storyMode(scene){
+  const story=scene.story;
+  if(!story||story.paused||scene.speaking||scene.working||scene.giftAct)return undefined;
+  const patrol=story.patrol;
+  if(patrol?.phase==='warning')return 'think';
+  if(patrol?.phase==='cover')return 'type';
+  if(patrol?.phase==='inspection')return 'scan';
+  if(patrol?.phase==='result')return patrol.outcome==='caught'?'think':'reply';
+  if(story.task?.phase==='celebrate')return 'reply';
+  return undefined;
+}
+
 function openDesk(){
   const saved=storedCursor();
   const start=Number.isSafeInteger(saved.sheet)&&saved.sheet>0?saved:{sheet:1,name:'tidepool.js',row:7,col:0};
@@ -363,9 +376,14 @@ function openDesk(){
       if(!decoy||decoy.start!==g.startedAt)decoy={start:g.startedAt,clock:deskClock([],last?editorCursor(last):start,()=>{},reefSheet,motion)};
       rig=decoy.clock(now,scene,giftMode[beat]);rig.gameOpen=false;
     }else{
-      decoy=null;last=rig=clock(now,scene,giftMode[beat]);
+      decoy=null;last=rig=clock(now,scene,giftMode[beat]||storyMode(scene));
     }
     rig.giftBeat=beat;rig.giftAction=action;rig.giftProgress=p;rig.voicing=scene.speaking;rig.giftUser=action?g.user:'';
+    rig.story=scene.story;
+    rig.patrolPhase=scene.story?.patrol?.phase||'idle';
+    rig.storyMotion=!!scene.story&&!action&&!scene.story.paused&&!scene.speaking&&!scene.working;
+    if(scene.story?.task?.phase==='celebrate'||
+      ['cover','inspection','result'].includes(rig.patrolPhase))rig.gameOpen=false;
     return rig;
   };
 }
@@ -419,9 +437,67 @@ function pearlDive(c,t,paused,beat){
   }else if(paused){rounded(c,67,43,52,19,4,'#153747eb');txt(c,'已暂停',93,56,9,'#ffeccc',680,cn,'center');}
   c.restore();
 }
+// The monitor is the task's visible result, not a claim about a viewer's real files.
+function taskScreen(c,d,t){
+  const task=d.story.task,monitor=task.monitor,complete=task.phase!=='work',step=task.step;
+  const accent=complete?'#9ce3bb':step===0?'#f4a89b':step===1?'#ffe0a1':'#9ddbec';
+  rounded(c,7,7,185,122,1,'#132536');
+  rounded(c,7,7,185,15,1,'#253b4c');
+  c.font='650 7.5px '+mono;txt(c,fit(c,monitor.file,162)[0],14,17,7.5,'#e5e8dd',650,mono);
+  // A bounded local reveal follows server progress. It is presentation only:
+  // opening a second stage cannot progress a task or finish its checks.
+  const progress=clamp((task.progress||0)*3-step,0,1),allRows=monitor.lines||[];
+  const revealed=complete||step!==1?allRows.length:Math.max(1,Math.ceil(allRows.length*progress));
+  const start=Math.max(0,revealed-6),rows=allRows.slice(start,revealed),visible=rows.length;
+  c.save();c.beginPath();c.rect(9,24,181,65);c.clip();
+  for(let i=0;i<visible;i++){
+    txt(c,String(start+i+1),17,33+i*9.5,6.5,'#718c9a',500,mono,'right');
+    c.font='550 7.5px '+mono;
+    txt(c,fit(c,rows[i],162)[0]||'',24,33+i*9.5,7.5,i===visible-1?accent:'#c2d9dd',550,mono);
+  }
+  if(step===1&&!complete&&d.storyMotion&&d.mode==='type'&&t%1<.6)rounded(c,25,36+(visible-1)*9.5,4,1,0,'#ffe5a0');
+  c.restore();
+  line(c,13,91,187,91,'#385361',.8);
+  c.font='700 8px '+cn;txt(c,fit(c,monitor.status,168)[0]||'',14,102,8,accent,700);
+  c.font='550 8px '+cn;txt(c,fit(c,monitor.output,168)[0]||'',14,114,8,'#edf2d8',550);
+  rounded(c,7,120,185,9,0,'#253b4c');
+  const label=d.giftAction==='patrol'?'望风：'+d.giftUser:d.story.paused?'暂停 · 先回复观众':complete?'✓ 工位演示完成':step===0?'! 定位问题':step===1?'● 修改中':'✓ 验证中';
+  c.font='650 5.8px '+cn;txt(c,fit(c,label,172)[0]||'',13,127,5.8,accent,650);
+  if(complete){
+    c.save();c.globalAlpha=.85;
+    shape(c,'M164 42 l5 5 12 -13',null,'#b9f5ce',2.5);c.restore();
+  }
+}
+function patrolVisit(c,story){
+  const patrol=story?.patrol;
+  if(!patrol||patrol.phase==='idle')return;
+  const warning=patrol.phase==='warning',caught=patrol.phase==='result'&&patrol.outcome==='caught';
+  const finished=patrol.phase==='result',accent=caught?'#ffb5a2':finished?'#a7ecd2':'#ffdd97';
+  const x=23,y=329,w=173;
+  c.save();
+  if(story.paused)c.globalAlpha=.7;
+  rounded(c,x,y,w,69,9,'rgba(14,39,53,.94)',accent,1.2);
+  // A small door/briefcase sign reads as a visit without introducing a new body rig.
+  rounded(c,x+12,y+13,23,35,3,null,accent,1.5);dot(c,x+30,y+31,1.4,accent);
+  if(warning){txt(c,'!',x+23,y+37,18,accent,800,cn,'center');}
+  else if(finished){
+    txt(c,caught?'!':'✓',x+23,y+36,15,accent,750,cn,'center');
+  }else{
+    rounded(c,x+17,y+23,13,10,2,accent);
+    rounded(c,x+21,y+20,5,4,1,null,accent,1.3);
+  }
+  const title=story.paused?'稍等，先回弹幕':caught?'被老板逮住啦':finished?'蒙混过关':patrolLabels[patrol.phase];
+  txt(c,title,x+45,y+24,12.5,accent,750);
+  const detail=story.paused?'巡岗剧情暂停':patrol.detail;
+  c.font='550 10px '+cn;
+  const lines=fit(c,detail,w-56,2);
+  lines.forEach((text,i)=>txt(c,text,x+45,y+41+i*13,10,'#e2eee8',550));
+  c.restore();
+}
 function terminal(c,d,t){
   c.save();c.translate(12,461);c.transform(.98,.045,0,1,0,0);
-  if(d.gameOpen){pearlDive(c,d.gameTime,d.mode!=='break',d.giftBeat);c.restore();return;}
+  if(d.gameOpen){pearlDive(c,d.gameTime,d.mode!=='break',d.patrolPhase==='warning'?'alert':d.giftBeat);c.restore();return;}
+  if(d.story?.task?.monitor){taskScreen(c,d,t);c.restore();return;}
   const doc=d.files[d.file];rounded(c,30,8,150,10,1,'#29334a');txt(c,doc?.name||'workbench',37,16,7.2,'#d7e4f8',600,mono);
   if(d.giftAction==='patrol'){
     c.font='680 8px '+cn;txt(c,fit(c,'望风：'+d.giftUser,87)[0],187,16,8,'#ffe6a5',680,cn,'right');
@@ -530,6 +606,33 @@ function header(c,s,w,radius,rig){
   c.save();c.shadowColor='rgba(8,26,46,.38)';c.shadowBlur=9;c.shadowOffsetY=3;
   rounded(c,x,y,w,cardHeight,radius,panel);c.restore();
   rounded(c,x+.6,y+.6,w-1.2,cardHeight-1.2,Math.max(0,radius-.6),grad(c,x,y,x+w,y+cardHeight,[[0,'#143d52'],[.66,'#15334d'],[1,'#0e293d']]),'#84bdc8',1.2);
+  if(s.story?.task){
+    const task=s.story.task,patrol=s.story.patrol,visiting=patrol?.phase&&patrol.phase!=='idle';
+    const inReply=s.speaking||s.working,celebrating=task.phase==='celebrate',done=task.phase==='done';
+    const caught=patrol?.phase==='result'&&patrol.outcome==='caught';
+    const eventLabel=giftLabel[rig.giftBeat]||(inReply?(s.working?'思考中':'正在回复'):
+      visiting?(patrol.phase==='result'?(caught?'被抓包啦':'蒙混过关'):patrolLabels[patrol.phase]):celebrating?'任务完成':done?'今日收工':actLabel[rig.mode]);
+    const tag=inReply||rig.giftAction?accent:visiting?(caught?'#ffc2b0':patrol.phase==='result'?'#a0e8cb':'#ffe0a0'):celebrating||done?'#a0e8cb':accent;
+    txt(c,'今日小任务',x+13,15,10.5,'#a8d8d4',700);
+    txt(c,task.completed+' / '+task.total+' 已完成',x+82,15,10.5,'#b8ced3',550);
+    c.font='750 19px '+cn;
+    txt(c,fit(c,task.title,w-153)[0]||'',x+13,36,19,'#fff8e6',750);
+    rounded(c,w-133,10,120,28,8,tag);
+    txt(c,eventLabel||'正在入座',w-73,29,14,'#183d43',750,cn,'center');
+    const description=visiting?patrol.detail:celebrating?'修好啦，先得意一小会儿。':done?'三件小事都办妥了，工位继续营业。':task.stepTitle;
+    c.font='600 12px '+cn;
+    txt(c,fit(c,description,w-151)[0]||'',x+13,54,12,visiting?'#ffe0a0':'#cce6df',600);
+    const bw=32,bx=w-127;
+    for(let i=0;i<3;i++){
+      rounded(c,bx+i*(bw+5),45,bw,5,2.5,'#34546a');
+      const amount=celebrating||done||i<task.step?1:i===task.step?clamp((task.progress||0)*3-task.step,0,1):0;
+      if(amount>0)rounded(c,bx+i*(bw+5),45,bw*amount,5,Math.min(2.5,bw*amount/2),'#97e4c8');
+    }
+    line(c,x+13,60,w-13,60,'#365869',.8);
+    txt(c,shift?'专注 '+clockFace(shift.focusSeconds)+'  ·  摸鱼 '+shift.breakCount+' 次':'专注 —  ·  摸鱼 —',x+13,72,10.5,'#b4cbd2',550);
+    txt(c,shift?'工资 '+workDigits.format(shift.earned)+' / '+workDigits.format(shift.goal)+' 鱼币':'工资 —',w-13,72,10.5,'#e8c888',600,cn,'right');
+    return;
+  }
   const program=(s.working||s.display)?.kind==='program';
   const status=giftLabel[rig.giftBeat]||(program&&s.working?'想个话题':program&&s.speaking?'正在聊一聊':shift||s.speaking||s.working?actLabel[rig.mode]:'正在入座');
   rounded(c,x+10,9,130,29,8,accent);
@@ -774,7 +877,16 @@ export function createArt(canvas,identity){
     c.setTransform(kx,0,0,ky,dx*kx,dy*ky);atMonitor(c,classic,ctx=>terminal(ctx,rig,t));
     if(classic){keyboard(c,rig);if(loaded)avatar.hands(c,rig);}else if(loaded)avatar.foreground(c);
     if(loaded){thoughtCloud(c,rig,classic);giftProp(c,rig,classic);}
+    patrolVisit(c,s.story);
     drawGiftBoard(s.giftGuide,t);
+    canvas.dataset.storyTask=s.story?.task?.id||'';
+    canvas.dataset.storyStep=String(s.story?.task?.step??'');
+    canvas.dataset.storyPhase=s.story?.task?.phase||'';
+    canvas.dataset.patrolPhase=s.story?.patrol?.phase||'idle';
+    canvas.dataset.patrolOutcome=s.story?.patrol?.outcome||'';
+    canvas.dataset.storyPaused=String(!!s.story?.paused);
+    canvas.dataset.monitorPage=rig.gameOpen?'game':s.story?.task?.monitor?'task':'code';
+    canvas.dataset.storyMotion=String(!!rig.storyMotion);
     canvas.dataset.beat=rig.beat;canvas.dataset.desk=rig.mode;canvas.dataset.giftAction=rig.giftAction;canvas.dataset.giftBeat=rig.giftBeat;canvas.dataset.typed=String(rig.count);canvas.dataset.pressed=String(rig.next)+':'+rig.press.toFixed(2);
     canvas.dataset.source=rig.files[rig.file]?.name||'';canvas.dataset.cursor=rig.row+':'+rig.col;
     c.setTransform(kx,0,0,ky,cardInset*kx,cardInset*ky);

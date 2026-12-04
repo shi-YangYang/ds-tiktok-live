@@ -35,5 +35,6 @@ export const api = {
   nvidia: () => json('resources/nvidia', {}),
   cancelNvidia: () => json('resources/nvidia/cancel', {}),
   installVoice: () => json('resources/install-voice', {}),
+  cancelVoice: () => json('resources/install-voice/cancel', {}),
   retryLoad: () => json('desktop-resources/retry-load', {})
 };

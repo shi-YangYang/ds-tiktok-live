@@ -15,7 +15,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 const source=resolve(process.argv[2]||fileURLToPath(new URL('..',import.meta.url)));
 const temp=await mkdtemp(join(tmpdir(),'ds-autonomous-service-')),app=join(temp,'app'),runtime=join(temp,'runtime');
 const calls=[],programAnswers=['我今天在虚构的工位里调试一台会挑午饭的键盘。','键盘把回车键藏进饭盒，故事得换个办法继续。','小鲸鱼带着蓝色螺丝刀，准备检查鱼缸里的闹钟。'];
-let holdPrograms=false,held=[],programCalls=0,chatCalls=0;
+let holdPrograms=false,holdChat=false,held=[],programCalls=0,chatCalls=0;
 const model=http.createServer(async(req,res)=>{
   const parts=[];for await(const c of req)parts.push(c);
   const body=JSON.parse(Buffer.concat(parts).toString()||'{}');
@@ -24,7 +24,7 @@ const model=http.createServer(async(req,res)=>{
   calls.push({program,context});
   const answer=program?programAnswers[programCalls++%programAnswers.length]:['午饭选饭团，海苔要脆一点。','桌上的贝壳很适合做书签。','今晚准备读一本海洋故事。'][chatCalls++%3];
   const finish=()=>{if(!res.destroyed)res.end(JSON.stringify({choices:[{message:{content:answer}}]}));};
-  if(program&&holdPrograms)held.push(finish);else finish();
+  if(program&&holdPrograms||!program&&holdChat)held.push(finish);else finish();
 });
 await new Promise(ok=>model.listen(0,'127.0.0.1',ok));
 let processHandle,origin='',stderr='',stdout='';
@@ -74,6 +74,46 @@ try{
   if(original.response.status===404){
     await stream('?stage=1');await sleep(1100);assert.equal(calls.length,0);
     console.log('BASELINE: no autonomous-content API; empty message queue produces no model calls.');
+  }else if(process.argv[3]==='--desk-story'){
+    const idle=await snapshot();
+    assert(idle.story.paused);assert.equal(idle.story.task.title,'修好海底点餐机');
+    await sleep(1100);
+    assert.deepEqual((await snapshot()).story,idle.story,'REST reads alone must not run the story');
+    const first=await stream('?stage=1');
+    await sleep(1200);const one=await snapshot();assert(!one.story.paused);
+    assert(one.story.task.progress>idle.story.task.progress);
+    const second=await stream('?stage=1');
+    const beforeTwo=await snapshot();await sleep(1200);const afterTwo=await snapshot();
+    const workSeconds=(afterTwo.story.task.progress-beforeTwo.story.task.progress)*135;
+    assert(workSeconds>0&&workSeconds<2,'Two stage subscriptions share one work clock');
+    holdChat=true;
+    await post('trial',{id:'desk-chat-a',user:'工位测试观众',text:'今天修什么？'});
+    const preparing=await deadline(async()=>{const s=await snapshot();return s.working?.id==='desk-chat-a'&&s;},3000,'held chat');
+    assert(preparing.story.paused);
+    await sleep(1200);assert.deepEqual((await snapshot()).story,preparing.story,'Thinking freezes both task and patrol');
+    assert.equal(calls.length,1,'Visual story must not generate autonomous model calls');
+    assert.equal(calls[0].context.stage.story.task.title,'修好海底点餐机');
+    assert.equal(Object.hasOwn(calls[0].context.stage.story.task,'monitor'),false,'Model sees public summary, not whole editor data');
+    await post('trial-gift',{id:'desk-gift',user:'工位测试赠送者',gift:'小心心',count:1});
+    await post('trial',{id:'desk-chat-b',user:'另一观众',text:'别忘了午饭'});
+    const waiting=await snapshot();assert.equal(waiting.working.id,'desk-chat-a');assert.equal(waiting.gift.waiting.length,1);
+    holdChat=false;held.splice(0).forEach(f=>f());
+    const speaking=await deadline(async()=>{const s=await snapshot();return s.turn?.commentId==='desk-chat-a'&&s;},3000,'chat before gift');
+    assert(speaking.story.paused);
+    const gift=await deadline(async()=>{const s=await snapshot();return s.turn?.kind==='gift'&&s;},5000,'gift after chat');
+    assert.equal(gift.turn.commentId,'desk-gift');assert(gift.story.paused);
+    const finalChat=await deadline(async()=>{const s=await snapshot();return s.turn?.commentId==='desk-chat-b'&&s;},5000,'chat after gift');
+    assert(finalChat.story.paused);
+    await deadline(async()=>{const s=await snapshot();return !s.working&&!s.turn;},5000,'reply completion');
+    assert.equal(calls.length,2,'Only the two requested chats use the loopback model');
+    first.close();second.close();await sleep(100);
+    const closed=await snapshot();assert(closed.story.paused);
+    await sleep(1200);assert.deepEqual((await snapshot()).story,closed.story,'Closing all stages freezes the story');
+    const reopened=await stream('?stage=1');
+    await sleep(1100);const resumed=await snapshot();assert(!resumed.story.paused);
+    assert(resumed.story.task.progress>=closed.story.task.progress);
+    reopened.close();
+    console.log('PASS: real service publishes one shared story clock; REST/closed windows pause; thinking, chat and gift keep story frozen; chat→gift→chat order and public context preserved; no extra model calls.');
   }else if(process.argv[3]==='--audio-error'){
     assert(original.response.ok);
     await post('autonomy',{enabled:true,intervalSeconds:10,rehearsal:true});

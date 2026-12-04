@@ -1,4 +1,4 @@
-// Stage a Windows service from a clean, target-specific npm install. Never copy
+// Stage a platform-specific service from a clean npm install. Never copy
 // the developer's node_modules, .runtime, profiles, caches or downloaded models.
 import {mkdir,readFile,writeFile,copyFile,cp,rm,stat,mkdtemp,rename} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -9,7 +9,8 @@ import {dirname,join} from 'node:path';
 import {stagePython} from './desktop-python.mjs';
 import {buildSettings} from './build-settings.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url)), cache=join(root,'.runtime','desktop-cache');
-const service=join(root,'src-tauri','resources','service');
+const mac=process.argv.includes('--mac'),platform=mac?'darwin':'win32',arch=mac?'arm64':'x64';
+const service=join(root,'src-tauri','resources',mac?'service-macos':'service');
 const exists=async p=>(await stat(p).catch(()=>null))?.isFile();
 const hash=async(p,alg='sha256',encoding='hex')=>{const h=createHash(alg);for await(const c of createReadStream(p))h.update(c);return h.digest(encoding);};
 const run=(exe,args,opts={})=>execFileSync(exe,args,{stdio:'inherit',...opts});
@@ -21,21 +22,22 @@ const fetchFile=async(p,url,algo,expect,encoding='hex')=>{
 };
 await mkdir(cache,{recursive:true});await mkdir(service,{recursive:true});
 await buildSettings({noticeFile:join(service,'LICENSE-Settings.txt')});
-const ver='22.23.5', zip='node-v'+ver+'-win-x64', archive=join(cache,zip+'.zip');
-await fetchFile(archive,'https://nodejs.org/dist/v'+ver+'/'+zip+'.zip','sha256','4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3');
-if(process.platform==='linux')run('unzip',['-o','-q',archive,zip+'/node.exe',zip+'/LICENSE','-d',cache]);
-else run('tar',['-xf',archive,'-C',cache,zip+'/node.exe',zip+'/LICENSE']);
-await copyFile(join(cache,zip,'node.exe'),join(service,'node.exe'));
+const ver='22.23.5',zip='node-v'+ver+(mac?'-darwin-arm64':'-win-x64'),suffix=mac?'.tar.gz':'.zip',archive=join(cache,zip+suffix);
+await fetchFile(archive,'https://nodejs.org/dist/v'+ver+'/'+zip+suffix,'sha256',mac?'e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d':'4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3');
+const node=mac?'bin/node':'node.exe';
+if(!mac&&process.platform==='linux')run('unzip',['-o','-q',archive,zip+'/'+node,zip+'/LICENSE','-d',cache]);
+else run('tar',['-xf',archive,'-C',cache,zip+'/'+node,zip+'/LICENSE']);
+await copyFile(join(cache,zip,node),join(service,mac?'node':'node.exe'));
 await copyFile(join(cache,zip,'LICENSE'),join(service,'LICENSE-Node.txt'));
-await stagePython({root,service,cache,fetchFile,run});
+await stagePython({root,service,cache,fetchFile,run,mac});
 const lockPath=join(root,'package-lock.json');
 const stamp=(await hash(lockPath)).slice(0,16);
-const libcache=join(cache,'service-npm-'+stamp);
+const libcache=join(cache,'service-npm-'+(mac?'darwin-arm64-':'')+stamp);
 if(!await exists(join(libcache,'READY'))){
   const staging=await mkdtemp(join(cache,'npm-'));
   await Promise.all(['package.json','package-lock.json'].map(n=>copyFile(join(root,n),join(staging,n))));
   if(!process.env.npm_execpath)throw Error('Run with npm run desktop:prepare');
-  run(process.execPath,[process.env.npm_execpath,'ci','--omit=dev','--omit=optional','--ignore-scripts','--no-audit','--no-fund','--no-bin-links','--os=win32','--cpu=x64'],{cwd:staging});
+  run(process.execPath,[process.env.npm_execpath,'ci','--omit=dev','--omit=optional','--ignore-scripts','--no-audit','--no-fund','--no-bin-links','--os='+platform,'--cpu='+arch],{cwd:staging});
   await writeFile(join(staging,'READY'),stamp);await rename(staging,libcache);
 }
 await rm(join(service,'node_modules'),{force:true,recursive:true});await cp(join(libcache,'node_modules'),join(service,'node_modules'),{recursive:true});
@@ -71,4 +73,4 @@ await writeFile(join(actor,'CREDITS.txt'),'工位鲸鱼娘 / dsh-whale-girl-pet 
 await copyFile(join(root,'packaging/windows/LICENSE-actor.txt'),join(actor,'LICENSE.txt'));
 // Incremental staging may still contain the old shell-based installer.
 await rm(join(service,'install-models.cmd'),{force:true});
-console.log('Windows x64 service ready: pinned Node '+ver+', cloud replies, private voice runtime, '+(hd?'1080':'360')+'px actor.');
+console.log((mac?'macOS arm64':'Windows x64')+' service ready: pinned Node '+ver+', cloud replies, private voice runtime, '+(hd?'1080':'360')+'px actor.');
