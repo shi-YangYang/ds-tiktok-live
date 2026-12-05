@@ -89,7 +89,7 @@ function Reply({row,events,until,turn}){
     {(row.text||closed)&&<footer>{row.text&&<CopyText text={row.text}/>}<time>{formattedTime(finish?.at||row.at)}</time></footer>}
   </article>;
 }
-export function HarnessConversation({agent,go,view='chat',onView,modelLabel,workspaceGroups,onOpenWorkspace,onNewWorkspace,onShowCommands}){
+export function HarnessConversation({agent,go,view='chat',onView,modelLabel,modelConfig,workspaceGroups,onOpenWorkspace,onNewWorkspace,onShowCommands}){
   const {state,busy,request}=agent,{message}=App.useApp(),job=state?.job,key=job?.id||'new',rows=job?.messages||[],events=job?.events||[];
   const [text,setText]=useState(''),drafts=useRef(new Map()),shell=useRef(),input=useRef(),stick=useRef(true),submitting=useRef(false);
   const running=!!job&&state?.active===job.id,blocked=!!state?.active||!!busy,ready=state?.resource?.phase==='ready';
@@ -165,7 +165,7 @@ export function HarnessConversation({agent,go,view='chat',onView,modelLabel,work
   const decide=allow=>respond({allow});
   const workspace=job?.workspace;
   const model=modelLabel||job?.sessionModel||'配置模型';
-  const transcript=view==='trace'?<HarnessTrace events={events} messages={rows}/>:<div role="log" aria-label="Agent 聊天记录" className="hc-transcript">{rows.map((m,i)=>m.role==='user'?
+  const transcript=view==='trace'?<HarnessTrace events={events} messages={rows}/>:<div role="log" aria-label="智能体记录" className="hc-transcript">{rows.map((m,i)=>m.role==='user'?
     <article key={m.id} className={userStyle.userRow}><div className={userStyle.userStack}><HarnessImages sessionId={job.id} items={m.images}/>{m.text&&<UserMessageBubble data-message-bubble="" data-text-interaction-source="">{m.text}</UserMessageBubble>}</div><footer><time>{formattedTime(m.at)}</time>{m.text&&<CopyText text={m.text}/>}</footer></article>:
     <Reply key={m.id} row={m} events={events} until={rows[i+1]?.at??Infinity} turn={rows.slice(0,i).filter(r=>r.role==='user').length}/>)}</div>;
   const editQueue=(itemId,kind,prompt)=>agent.run('edit-queue',()=>request('chat/queue',{id:key,turnId,itemId,kind,prompt}));
@@ -192,7 +192,7 @@ export function HarnessConversation({agent,go,view='chat',onView,modelLabel,work
       editor={className=><HarnessReferenceEditor key={key} owner={key} value={text} onChange={draft}><Input.TextArea className={className} data-composer-input="" aria-label="发给 Agent 的消息" ref={input} value={text} onChange={e=>draft(e.target.value)} autoSize={{minRows:props.variant==='hero'?2:1,maxRows:8}} variant="borderless" placeholder={running?"Enter 加入下一轮，或选择纠偏本轮…":"发送消息，或描述要完成的任务…"} onPressEnter={e=>{if(!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();void send(text);}}}/></HarnessReferenceEditor>}
       commands={className=><HarnessInputMenu onShowCommands={onShowCommands} className={className} sessionKey={key} documents={state?.files} suggestions={suggestions} choose={choose} append={appendQuote} addImages={addImages}/>}
       permission={<HarnessAccessPicker key={key} ref={access} value={agent.accessMode} options={agent.accessOptions||[]} locked={!state||blocked} onChange={agent.changeAccess}/>}
-      model={<><HarnessReasoning model={modelLabel||job?.sessionModel} setting={agent.reasoning} locked={!state||blocked} onChoose={agent.changeReasoning}/><Button size="small" type="text" className="hc-model" title={'配置回复模型：'+model} onClick={()=>go('model')}><span>{model}</span><ChevronDown size={13}/></Button></>}
+      model={<><HarnessReasoning config={modelConfig} model={modelLabel||job?.sessionModel} setting={agent.reasoning} locked={!state||blocked} onChoose={agent.changeReasoning}/><Button size="small" type="text" className="hc-model" title={'配置回复模型：'+model} onClick={()=>go('model')}><span>{model}</span><ChevronDown size={13}/></Button></>}
       running={running} sending={busy==='send'} disabled={running?!!busy:(!text.trim()&&!images.length)||blocked||(!ready&&!isPermissionCommand(text))}
       onPrimary={()=>running?void agent.run('cancel',()=>request('cancel',{id:job.id})):void send(text)}
       dock={running?<div className="hc-followup-actions"><Button size="small" disabled={!!busy||!turnId||!!permission||(!text.trim()&&!images.length)} onClick={()=>void send(text)}>加入下一轮</Button>

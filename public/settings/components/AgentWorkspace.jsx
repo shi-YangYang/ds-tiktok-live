@@ -75,7 +75,7 @@ function SessionFiles({job,files}){
   return <>{output.length>0&&<><h4>成片</h4><ul className="harness-file-list">{output.map(a=>row(a.id,a.path,Film,()=>downloadSessionArtifact(job.id,a)))}</ul></>}
     {docs.length>0&&<><h4>文档</h4><ul className="harness-file-list">{docs.map(f=>row(f.path,f.path,FileText,()=>downloadSessionFile(job.id,f.path)))}</ul></>}</>;
 }
-function Workbench({agent,go,modelLabel}){
+function Workbench({agent,go,modelLabel,modelConfig}){
   const {state,busy,request}=agent,job=state?.job,blocked=!!state?.active||!!busy;
   const {modal,message}=App.useApp(),root=useRef(null),searchField=useRef(null);
   const [view,setView]=useState('chat'),[sheet,setSheet]=useState('');
@@ -188,7 +188,7 @@ function Workbench({agent,go,modelLabel}){
       {agent.error&&<Alert className="harness-notice" type="error" showIcon title={agent.error}/>}
       {state&&!ready&&<Alert className="harness-notice" type="info" showIcon title="DSH 运行环境未就绪" action={<Button size="small" onClick={()=>leave('resources')}>资源中心</Button>}/>}
       {!state&&!agent.error&&<Spin className="harness-loader" size="small" aria-label="载入会话"/>}
-      <HarnessConversation onShowCommands={()=>showSheet('commands')} agent={agent} go={go} view={currentView} onView={setView} modelLabel={modelLabel} workspaceGroups={workspaceGroups} onOpenWorkspace={openWorkspace} onNewWorkspace={create}/>
+      <HarnessConversation onShowCommands={()=>showSheet('commands')} agent={agent} go={go} view={currentView} onView={setView} modelLabel={modelLabel} modelConfig={modelConfig} workspaceGroups={workspaceGroups} onOpenWorkspace={openWorkspace} onNewWorkspace={create}/>
     </div>;
   const slot=(name,props)=>name==='main'?main:name==='sidebar'?sidebar(props):null;
   return <div className="harness-shell" ref={root} data-harness-source="upstream">

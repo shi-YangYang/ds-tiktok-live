@@ -2,7 +2,7 @@ import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {extname,basename} from 'node:path';
 import {videoBody} from './video-bridge.mjs';
-const mime={'.mp4':'video/mp4','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.wav':'audio/wav','.mp3':'audio/mpeg','.m4a':'audio/mp4','.txt':'text/plain','.md':'text/plain','.json':'application/json'};
+const mime={'.mp4':'video/mp4','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.wav':'audio/wav','.mp3':'audio/mpeg','.m4a':'audio/mp4','.lrc':'text/plain; charset=utf-8','.srt':'text/plain; charset=utf-8','.vtt':'text/vtt; charset=utf-8','.txt':'text/plain','.md':'text/plain','.json':'application/json'};
 export function videoHttp(agent){
   return async(req,res,path)=>{
     if(!path.startsWith('/api/video/'))return false;

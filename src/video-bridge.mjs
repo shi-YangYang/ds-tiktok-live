@@ -1,8 +1,10 @@
 import http from 'node:http';
+import {modelAttribution} from './model-attribution.mjs';
+import {providerFor} from './model-providers.mjs';
 import {applyEffort,effortFor} from './studio-reasoning.mjs';
 import {randomBytes} from 'node:crypto';
 export async function videoBody(req){const all=[];for await(const b of req.body||req)all.push(b);return JSON.parse(Buffer.concat(all).toString()||'{}');}
-export async function makeVideoBridge({model,reasoning,tool,signal,onModel=()=>{},onTools,onUsage,fetchImpl=fetch,onControl}){
+export async function makeVideoBridge({model,reasoning,sessionId,tool,signal,onModel=()=>{},onTools,onUsage,fetchImpl=fetch,onControl}){
   const token=randomBytes(32).toString('hex');let requests=0,port;
   const server=http.createServer(async(req,res)=>{
     const json=(v,code=200)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(v));};
@@ -24,10 +26,11 @@ export async function makeVideoBridge({model,reasoning,tool,signal,onModel=()=>{
       const payload={...data,model:model.model,stream:!!data.stream};
       // The SDK may reinsert a catalog default. Never impose an output quota at the provider boundary.
       for(const key of ['max_tokens','max_completion_tokens','max_output_tokens'])delete payload[key];
-      applyEffort(payload,reasoning);
+      applyEffort(payload,reasoning,model.baseUrl);
       if(!payload.stream)delete payload.stream_options;
       if(!Array.isArray(payload.messages))throw Error('模型输入无效。');
-      const response=await fetchImpl(model.baseUrl.replace(/\/$/,'')+'/chat/completions',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',...(model.apiKey?{Authorization:'Bearer '+model.apiKey}:{})},body:JSON.stringify(payload),signal:requestSignal});
+      const provider=providerFor(model.baseUrl),headers={'Content-Type':'application/json',...(model.apiKey?{Authorization:'Bearer '+model.apiKey}:{}),...modelAttribution(model.baseUrl,sessionId)};
+      const response=await fetchImpl((provider?.id==='go'?provider.url:model.baseUrl.replace(/\/$/,''))+'/chat/completions',{method:'POST',redirect:'error',headers,body:JSON.stringify(payload),signal:requestSignal});
       if(!response.ok){
         await response.body?.cancel();
         const invalid=[400,415,422].includes(response.status),images=payload.messages.some(m=>Array.isArray(m.content)&&m.content.some(b=>b.type==='image_url'));

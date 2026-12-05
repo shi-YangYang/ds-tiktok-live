@@ -12,14 +12,16 @@ import {recordProviderUsage,recordSdkRow,turnTrace} from './studio-trace.mjs';
 import {followupText,queueEntry,queueView,steerControl} from './studio-followups.mjs';
 import {studioNativeDisabled} from './studio-native.mjs';
 import {studioCatalogue,productionTools,productInventory,modelInventory} from './studio-capabilities.mjs';
-import {resolveWorkspace,runGeneralTool} from './general-files.mjs';
+import {resolveWorkspace,resolveWorkspaceFile,runGeneralTool} from './general-files.mjs';
 import {extensionTools} from './general-extension-catalogue.mjs';
 import {generalTools} from './general-catalogue.mjs';
 import {runExtensionTool} from './general-extensions.mjs';
 import {makeVideoSkills} from './video-skills.mjs';
 import {makeVideoBridge} from './video-bridge.mjs';
 import {videoJSON,videoList,videoRead,videoWrite,videoUpload,videoReplace,videoPath} from './video-files.mjs';
+import {ensureLrcInputs,recordLrcInput,snapshotLrcInputs,requestedLrcClip} from './video-lyric-inputs.mjs';
 import {renderVideo,inspectVideo} from './video-render.mjs';
+import {analyzeVideoAudio} from './video-audio-analysis.mjs';
 import {makeVideoBrowser} from './video-browser.mjs';
 import {videoToolEnvironment,prepareVideoPython} from './video-toolchain.mjs';
 import {videoMessages,videoPrompt} from './video-chat.mjs';
@@ -47,7 +49,7 @@ export function makeStudioAgent({controls,resource,...options}){
 function makeWorkspaceAgent({runtime,model,voice,management,resource:givenResource,render=renderVideo,fetchImpl=fetch,skillFetch=fetch,otherRunning=()=>false}={},controls=null){
   const studio=!!controls,defaultTitle=studio?'新会话':'新视频';
   const root=join(runtime,studio?'studio-agent':'video-agent'),jobsRoot=join(root,studio?'sessions':'projects'),skillsRoot=join(runtime,'video-agent','skills');
-  const resource=givenResource||makeVideoResource(root),skills=makeVideoSkills(skillsRoot,{fetchImpl:skillFetch});
+  const resource=givenResource||makeVideoResource(root),skills=makeVideoSkills(skillsRoot,{fetchImpl:skillFetch,bundledRoot:join(here,'..','.agents','skills'),availableRoot:join(runtime,'video-agent','available-skills')});
   const jobs=new Map(),writes=new Map(),mutations=new Set(),deleting=new Set(),uploads=new Map();let initialized,active=null,closed=false;
   const registry=new Map();let probedTools=null,inspection=null,closeProbe;
   const protectedPaths=[runtime,join(here,'..','.runtime')];
@@ -133,15 +135,15 @@ function makeWorkspaceAgent({runtime,model,voice,management,resource:givenResour
     if(closed)throw Error('应用正在关闭。');
     const scope=studio?{permissionPreset:requirePreset(Object.hasOwn(options,'permissionPreset')?options.permissionPreset:studioPermission.defaultPreset,options.confirmed)}:{};
     if(studio&&options.reasoning){
-      const current=(await model())?.model;if(options.reasoning.model!==current)throw Error('回复模型已更改，请重新选择推理强度。');
-      scope.reasoning=effortSetting(current,options.reasoning.value);
+      const cfg=await model(),current=cfg?.model;if(options.reasoning.model!==current)throw Error('回复模型已更改，请重新选择推理强度。');
+      scope.reasoning=effortSetting(current,options.reasoning.value,cfg);
     }
     if(Object.hasOwn(options,'workspacePath')){
       if(!studio)throw Error('视频工程不能绑定外部工作区。');
       const workspace=await resolveWorkspace(options.workspacePath,{protectedPaths});
       scope.workspace=workspace;scope.workspaceKey=await directoryKey(workspace.path);
     }
-    const id=randomUUID(),job={id,title:title.trim(),...scope,prompt:'',phase:'draft',updatedAt:Date.now(),events:[],artifacts:[],messages:[],answer:'',error:'',requests:0};
+    const id=randomUUID(),job={id,title:title.trim(),...scope,prompt:'',phase:'draft',updatedAt:Date.now(),events:[],artifacts:[],lrcInputs:{},messages:[],answer:'',error:'',requests:0};
     await mkdir(project(id),{recursive:true,mode:0o700});await persist(job);jobs.set(id,job);return job;
   }
   function editable(job){if(closed)throw Error('应用正在关闭。');if(active?.job.id===job.id)throw Error('请先停止当前工程的任务。');if(mutations.has(job.id)||uploads.has(job.id))throw Error('工程正在保存素材，请稍候。');}
@@ -154,9 +156,9 @@ function makeWorkspaceAgent({runtime,model,voice,management,resource:givenResour
     return job;
   });}
   async function setReasoning(id,modelId,value){return mutate(id,async job=>{
-    const current=(await model())?.model;
+    const cfg=await model(),current=cfg?.model;
     if(!current||current!==modelId)throw Error('回复模型已更改，请重新选择推理强度。');
-    const previous=job.reasoning;job.reasoning=effortSetting(current,value);
+    const previous=job.reasoning;job.reasoning=effortSetting(current,value,cfg);
     try{await persist(job);}catch(e){job.reasoning=previous;throw e;}return job;
   });}
   async function setPinned(id,pinned){return mutate(id,async job=>{
@@ -170,16 +172,16 @@ function makeWorkspaceAgent({runtime,model,voice,management,resource:givenResour
     deleting.add(id);try{await writes.get(id);await rm(folder,{recursive:true});jobs.delete(id);registry.delete(id);writes.delete(id);return {removed:true,id};}finally{deleting.delete(id);}
   });}
   async function upload(id,name,stream){const job=await jobOf(id);if(closed||active?.job.id===id||mutations.has(id))throw Error('请等待工程任务结束后添加素材。');uploads.set(id,(uploads.get(id)||0)+1);
-    try{const file=await videoUpload(project(id),name,stream);job.updatedAt=Date.now();await persist(job);return file;}finally{const n=uploads.get(id)-1;if(n)uploads.set(id,n);else uploads.delete(id);}
+    try{await ensureLrcInputs(project(id),job);const file=await videoUpload(project(id),name,stream);await recordLrcInput(project(id),job,file.path);job.updatedAt=Date.now();await persist(job);return file;}finally{const n=uploads.get(id)-1;if(n)uploads.set(id,n);else uploads.delete(id);}
   }
-  async function replaceAsset(id,path,name,stream){return mutate(id,async job=>{const file=await videoReplace(project(id),path,name,stream);job.materials=job.materials?.filter(x=>x.path!==path);job.updatedAt=Date.now();await persist(job);return file;});}
+  async function replaceAsset(id,path,name,stream){return mutate(id,async job=>{await ensureLrcInputs(project(id),job);const file=await videoReplace(project(id),path,name,stream);await recordLrcInput(project(id),job,file.path);job.materials=job.materials?.filter(x=>x.path!==path);job.updatedAt=Date.now();await persist(job);return file;});}
   async function removeFile(id,path,artifactId){return mutate(id,async job=>{
     const same=job.artifacts.filter(x=>x.path===path);
     if(typeof path!=='string'||(!path.startsWith('assets/')&&!same.length))throw Error('只能删除素材或已登记的成片。');
     if(artifactId&&!same.some(x=>x.id===artifactId))throw Error('成片版本不存在。');
     if(!artifactId&&same.length>1)throw Error('请选择要删除的具体成片版本。');
     const remaining=job.artifacts.filter(x=>artifactId?x.id!==artifactId:x.path!==path);
-    if(!remaining.some(x=>x.path===path)){const file=await videoPath(project(id),path);await rm(file);job.materials=job.materials?.filter(x=>x.path!==path);}
+    if(!remaining.some(x=>x.path===path)){const file=await videoPath(project(id),path);await rm(file);if(job.lrcInputs)delete job.lrcInputs[path];job.materials=job.materials?.filter(x=>x.path!==path);}
     job.artifacts=remaining;if(job.phase==='completed'&&!remaining.length)job.phase=job.answer?'replied':'draft';job.updatedAt=Date.now();await persist(job);return {removed:true,path,artifactId};
   });}
   async function clearChat(id){return mutate(id,async job=>{
@@ -276,6 +278,7 @@ function makeWorkspaceAgent({runtime,model,voice,management,resource:givenResour
           }else if(mcp)receipt={outcome:'approved',summary:'已确认本次 MCP 操作',data:null};
           else{
             basic.signal.throwIfAborted();await checkedWorkspace(op.job);
+            if(name==='ds_audio_analyze')await resolveWorkspaceFile({...basic,root:op.scope.path,managedRoot:op.scope.managedRoot,protectedPaths},args.audio);
             const data=await performProduction(op,name==='ds_video_skill_read'?'ds_skill_read':name,args,op.scope.path);
             receipt={outcome:'done',summary:item.label+'已完成',data};
           }
@@ -290,9 +293,11 @@ function makeWorkspaceAgent({runtime,model,voice,management,resource:givenResour
     if(!videoCapabilities.tools.includes(name)||!args||typeof args!=='object'||Array.isArray(args))throw Error('工具不存在或参数无效。');
     const {job,paths,controller}=op;event(job,'调用 '+name);let result;
     switch(name){
+      case 'ds_audio_analyze':result=await analyzeVideoAudio(dir,args,paths,{signal:controller.signal});break;
       case 'ds_browser':op.browser??=makeVideoBrowser(dir,{signal:controller.signal});result=await op.browser.execute(args);break;
       case 'ds_python_prepare':result=await prepareVideoPython(dir,{runtime,env:op.env,signal:controller.signal});break;
       case 'ds_video_register':{
+        if(op.lrcSources?.length)throw Error('本工程有用户上传的原始 LRC，不能登记未经逐句校验的 MP4。请用 song_compose 合成，再调用 ds_video_render。');
         if(extname(args.path||'').toLowerCase()!=='.mp4')throw Error('请选择工程内的 MP4。');
         const source=await videoPath(dir,args.path),id=randomUUID(),path='outputs/video-'+id+'.mp4',file=await videoPath(dir,path,{write:true});
         try{await copyFile(source,file);const info=await inspectVideo(file,paths,{signal:controller.signal});
@@ -317,7 +322,7 @@ function makeWorkspaceAgent({runtime,model,voice,management,resource:givenResour
         if(controller.signal.aborted)throw Error('任务已取消。');const name='assets/narration-'+randomUUID().slice(0,8)+'.wav';await writeFile(await videoPath(dir,name,{write:true}),audio.buffer,{mode:0o600});result={path:name,durationMs:audio.duration};break;
       }
       case 'ds_video_render':{
-        result=await render(dir,args,paths,{signal:controller.signal,onProgress:progress=>{job.progress=progress;}});
+        result=await render(dir,args,paths,{signal:controller.signal,lrcSources:op.lrcSources,lrcClip:op.lrcClip,onProgress:progress=>{job.progress=progress;}});
         if(controller.signal.aborted)throw Error('任务已取消。');job.artifacts.push(result);job.progress=null;break;
       }
       case 'ds_publish_draft':{
@@ -332,19 +337,25 @@ function makeWorkspaceAgent({runtime,model,voice,management,resource:givenResour
     try{
       if(studio)op.scope=await checkedWorkspace(job);
       const cwd=op.scope?.path||project(job.id);
+      if(!job.workspace){op.lrcSources=await snapshotLrcInputs(cwd,job);if(op.lrcSources.length)op.lrcClip=requestedLrcClip(prompt);}
       op.paths=await resource.paths();const config=await model();if(!config?.model||!config?.baseUrl)throw Error('请先配置支持工具调用的云端回复模型。');
       if((studio&&job.sessionProfile!=='sdk')||(job.sessionModel&&job.sessionModel!==config.model)){job.sessionId=null;job.sessionReady=false;}
       job.sessionId??='session-'+randomUUID().replaceAll('-','');job.sessionModel=config.model;if(studio)job.sessionProfile='sdk';
       const home=join(jobsRoot,job.id,'agent-home');await mkdir(join(home,'tmp'),{recursive:true,mode:0o700});
       if(studio)op.control=steerControl(op);
-      bridge=await makeVideoBridge({model:config,onUsage:studio?u=>recordProviderUsage(op.assistant,u):undefined,reasoning:studio?job.reasoning:null,signal:controller.signal,fetchImpl,onControl:op.control?.route,tool:async(name,args)=>{try{return await callTool(op,name,args);}catch(e){event(job,name+' 未完成：'+e.message);throw e;}},onTools:studio?list=>{syncPluginRevision();registry.set(job.id,modelInventory(list));}:undefined,onModel:count=>{if(studio)turnTrace(op.assistant).usage.requests=count;job.requests=count;event(job,'模型请求 '+count);}});
+      const reasoning=studio?(job.reasoning??null):{model:config.model,value:config.reasoningEffort??'default'};
+      bridge=await makeVideoBridge({model:config,sessionId:job.sessionId,onUsage:studio?u=>recordProviderUsage(op.assistant,u):undefined,reasoning,signal:controller.signal,fetchImpl,onControl:op.control?.route,tool:async(name,args)=>{try{return await callTool(op,name,args);}catch(e){event(job,name+' 未完成：'+e.message);throw e;}},onTools:studio?list=>{syncPluginRevision();registry.set(job.id,modelInventory(list));}:undefined,onModel:count=>{if(studio)turnTrace(op.assistant).usage.requests=count;job.requests=count;event(job,'模型请求 '+count);}});
       // Keep platform-native terminal, filesystem and MCP services. Disable only
       // DeepSeek account/model defaults and telemetry; use the configured model bridge.
       const disabled=['session-log-deepseek','plugin-package-inventory-deepseek','deepseek-llm-api-extensions','deepseek-auth','llm-deepseek'];
 
       const currentUser=job.messages.at(-2);
       const typed=studio&&prompt.startsWith('/')?prompt:videoPrompt(job,prompt,!!job.sessionReady);
-      const sdkPrompt=studio?await sdkImagePrompt(imageDir(job.id),job,typed,currentUser?.images):typed;
+      const sourceNote=!studio&&op.lrcSources?.length
+        ? '字幕的原始 LRC（用户素材路径）：'+JSON.stringify(op.lrcSources.map(s=>s.path))+'。先用原件执行 song_plan，再按每个时间点写分镜。另做句尾标注不能删词。'+(op.lrcClip?'用户指定选段（源音轨秒数）：'+JSON.stringify(op.lrcClip):'本轮按整首验收。')+'\n'
+        : '';
+      const sdkPrompt=studio?await sdkImagePrompt(imageDir(job.id),job,typed,currentUser?.images):sourceNote+typed;
+      const availableSkills=await skills.availableDirectory();
       const patch=join(home,'ds-live.patch.json');
       const modelProvider={providers:{'ds-live':{api:'openai-completions',apiKeyEnv:'DS_LIVE_MODEL_TOKEN',baseURL:bridge.url+'/model/v1',models:[{id:config.model,input:studio?['text','image']:['text']}],retryPolicy:{mode:'normal',maxRetries:0}}}};
       const bundlePatches=studio&&management?await management.bundlePaths():[];
@@ -357,13 +368,13 @@ function makeWorkspaceAgent({runtime,model,voice,management,resource:givenResour
           {id:'mcp-manager',name:'@deepseek-ai/dsh-mcp-manager',config:{servers:{}}},
           {id:'ds-live-tools',name:pathToFileURL(join(here,'video-plugin.mjs')).href},
           {id:'skills',name:'@deepseek-ai/dsh-skill'},
-          {id:'skill-filesystem',name:'@deepseek-ai/dsh-skill-filesystem',config:{includeDefaultRoots:false,customSkillDirs:[skillsRoot]}},
+          {id:'skill-filesystem',name:'@deepseek-ai/dsh-skill-filesystem',config:{includeDefaultRoots:false,customSkillDirs:[availableSkills]}},
           {id:'tool-skill',name:'@deepseek-ai/dsh-tool-skill'}])]}];
       await writeFile(patch,JSON.stringify(settings),{mode:0o600});
       if(controller.signal.aborted)throw Error('任务已取消。');
       job.phase='running';event(job,'启动 DSH SDK');await persist(job);
       if(controller.signal.aborted)throw Error('任务已取消。');
-      const env=videoToolEnvironment(home,op.paths,cwd,skillsRoot);
+      const env=videoToolEnvironment(home,op.paths,cwd,availableSkills);
       if(studio){
         // Do not prepend arbitrary external project executables to the SDK launcher's PATH.
         env.PATH=videoEnvironment(home,op.paths.bin).PATH;

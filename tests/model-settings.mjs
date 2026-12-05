@@ -30,7 +30,7 @@ try {
   const dormant=JSON.stringify({mode:'local',baseUrl,apiKey:key,model:'desk-a',verified:true});
   await writeFile(file,dormant);
   const m=makeConfiguredBrain(file);
-  assert.deepEqual(m.settings(),{mode:'api',baseUrl:'https://api.deepseek.com',model:'',hasKey:false});
+  assert.deepEqual(m.settings(),{mode:'api',baseUrl:'https://api.deepseek.com',model:'',hasKey:false,reasoningEffort:'default'});
   assert.equal(m.state.phase,'unconfigured');assert.equal(await readFile(file,'utf8'),dormant);
   const trial=makeReplyRouter(m,({text})=>'试播：'+text),prod=makeReplyRouter(m);
   assert.equal(trial.state('local').provider,'development-preview');
@@ -44,7 +44,7 @@ try {
   assert.deepEqual(await m.list({...form,model:''}),{models:['desk-a','desk-b']});
   assert.deepEqual(await m.test(form),{ok:true,model:'desk-a'});
   assert.equal(m.state.phase,'unconfigured'); // Neither action saves the draft.
-  assert.deepEqual(m.save(form),{mode:'api',baseUrl,hasKey:true,model:'desk-a'});
+  assert.deepEqual(m.save(form),{mode:'api',baseUrl,hasKey:true,model:'desk-a',reasoningEffort:'default'});
   assert.equal(m.state.phase,'ready');
   assert.equal(makeConfiguredBrain(file).state.phase,'ready');
   assert.equal(trial.state('local').provider,'api');

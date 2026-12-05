@@ -59,11 +59,11 @@ function Studio(){
   const video=useVideoAgent(tab==='video'||tab==='resources');
   const agent=useStudioAgent(tab==='agent');
   const compact=useMatch('(max-width: 575px)'),compactStudio=useMatch('(max-width: 940px)');
-  const inHarness=tab==='agent',[modelLabel,setModelLabel]=useState('');
+  const inHarness=tab==='agent',[modelConfig,setModelConfig]=useState(null);
   useEffect(()=>{
     if(!inHarness)return;
     let current=true;
-    api.model().then(s=>{if(current)setModelLabel(s.model||'');}).catch(()=>{if(current)setModelLabel('');});
+    api.model().then(s=>{if(current)setModelConfig(s);}).catch(()=>{if(current)setModelConfig(null);});
     return ()=>{current=false;};
   },[inHarness]);
   const inlineMonitor=!settingsView&&compactStudio;
@@ -74,7 +74,7 @@ function Studio(){
     {key:'model',label:'回复模型',icon:<Cloud/>,children:<ReplyModel live={live}/>},
     {key:'official',label:'抖音cli',icon:<PanelsTopLeft/>,children:<OfficialCli official={official} go={go} active={tab==='official'}/>},
     {key:'video',label:'ai视频',icon:<Clapperboard/>,children:<AiVideo video={video} go={go}/>},
-    {key:'agent',label:'Agent 聊天',icon:<MessagesSquare/>,children:<AgentWorkspace agent={agent} go={go} modelLabel={modelLabel}/>},
+    {key:'agent',label:'智能体',icon:<MessagesSquare/>,children:<AgentWorkspace agent={agent} go={go} modelLabel={modelConfig?.model} modelConfig={modelConfig}/>},
     {key:'resources',label:'资源中心',icon:<Layers/>,
       children:<Resources live={live} official={official} video={video} go={go} active={tab==='resources'}/>}
   ];

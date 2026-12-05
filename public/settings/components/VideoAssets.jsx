@@ -7,7 +7,7 @@ const filename=path=>path.split('/').at(-1).replace(/^[0-9a-f]{8}-/,'');
 function AssetPreview({job,file,onClose}){
   const [value,setValue]=useState(null),[error,setError]=useState('');
   useEffect(()=>{let alive=true,url;setValue(null);setError('');if(!file)return;
-    void videoBlob(job.id,file.path).then(async blob=>{url=URL.createObjectURL(blob);const text=['.txt','.md','.json'].includes(extension(file.path))?await blob.text():null;if(alive)setValue({url,text});else URL.revokeObjectURL(url);}).catch(e=>{if(alive)setError(e.message);});return ()=>{alive=false;if(url)URL.revokeObjectURL(url);};
+    void videoBlob(job.id,file.path).then(async blob=>{url=URL.createObjectURL(blob);const text=['.txt','.md','.json','.lrc','.srt','.vtt'].includes(extension(file.path))?await blob.text():null;if(alive)setValue({url,text});else URL.revokeObjectURL(url);}).catch(e=>{if(alive)setError(e.message);});return ()=>{alive=false;if(url)URL.revokeObjectURL(url);};
   },[job.id,file?.path,file?.modifiedAt]);
   const ext=file&&extension(file.path);
   return <Modal title={file?filename(file.path):'素材预览'} open={!!file} onCancel={onClose} footer={<Space><Button onClick={onClose}>关闭</Button>{file&&value&&<Button href={value.url} download={filename(file.path)} icon={<Download/>}>下载素材</Button>}</Space>} width={720} destroyOnHidden>
@@ -18,7 +18,7 @@ export function VideoAssets({video,blocked}){
   const {state}=video,job=state?.job,{modal}=App.useApp(),[preview,setPreview]=useState(''),[transfers,setTransfers]=useState([]),assets=(state?.files||[]).filter(f=>f.path.startsWith('assets/'));
   useEffect(()=>{setPreview('');setTransfers([]);},[job?.id]);
   return <div className="video-assets-manager">
-    <Upload multiple disabled={!job||!!state?.active||!!video.busy} accept=".png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.txt,.md,.json" fileList={transfers} onChange={({fileList})=>setTransfers(fileList.filter(f=>f.status!=='done'))} customRequest={options=>video.transfer(job.id,options.file,options)}><Button icon={<UploadIcon/>} disabled={!job||!!state?.active||!!video.busy}>添加素材</Button></Upload>
+    <Upload multiple disabled={!job||!!state?.active||!!video.busy} accept=".png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.txt,.md,.json,.lrc,.srt,.vtt" fileList={transfers} onChange={({fileList})=>setTransfers(fileList.filter(f=>f.status!=='done'))} customRequest={options=>video.transfer(job.id,options.file,options)}><Button icon={<UploadIcon/>} disabled={!job||!!state?.active||!!video.busy}>添加素材</Button></Upload>
     <List locale={{emptyText:<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={job?'还没有素材':'先新建一个视频工程'}/>}} dataSource={assets} renderItem={file=><List.Item key={file.path} actions={[
       <Button key="preview" size="small" icon={<Eye/>} onClick={()=>setPreview(file.path)}>预览</Button>,
       <Upload key="replace" disabled={blocked} accept={extension(file.path)} showUploadList={false} customRequest={options=>video.transfer(job.id,options.file,options,file.path)}><Button size="small" icon={<RefreshCw/>} disabled={blocked}>替换</Button></Upload>,

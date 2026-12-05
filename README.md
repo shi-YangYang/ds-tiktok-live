@@ -22,7 +22,7 @@ During breaks the boss occasionally checks in: a warning, hurried pretend work, 
 
 - **直播设置** expands to Rooms, Autonomous Topics and Local Rehearsal. Stage size and capture details are on the Rooms page.
 - **抖音连接** expands to Douyin CLI and AI Video. CLI authorization remains separate from room login. AI Video uses the DSH SDK to create local animated videos.
-- **Agent 聊天** is a standalone DSH workspace for chatting and operating ds-live without a video project.
+- **智能体** is a standalone DSH workspace for chatting and operating ds-live without a video project.
 - **设置** contains Reply Model and Resource Center. Download, repair and device controls appear beside each resource name.
 
 Settings use labels beside controls, wrapping within the control column on small screens. See the [AI video implementation notes](specs/spec-018-douyin-connection/spec.md) for engine choices and boundaries.
@@ -39,7 +39,7 @@ The component is downloaded on demand from the official CDN, not redistributed i
 
 ## Agent Chat
 
-Open **Agent 聊天** to enter the full-window Harness workspace. The embedded workspace reuses MIT-licensed client components from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness); ds-live supplies the session and tool bindings. Start or find a session in the left sidebar, write in **对话**, or switch to **轨迹** to inspect tool activity. Return to ds-live from the sidebar. It shares the **DSH 运行环境** installation and cloud model configuration with AI Video, not its projects, conversation history or documents. Conversations and documents are stored locally; prompts still go to the configured cloud provider.
+Open **智能体** to enter the full-window Harness workspace. The embedded workspace reuses MIT-licensed client components from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness); ds-live supplies the session and tool bindings. Start or find a session in the left sidebar, write in **对话**, or switch to **轨迹** to inspect tool activity. Return to ds-live from the sidebar. It shares the **DSH 运行环境** installation and cloud model configuration with AI Video, not its projects, conversation history or documents. Conversations and documents are stored locally; prompts still go to the configured cloud provider.
 
 Use the access selector in the composer, or type `/permission`, to choose **Read only**, **Workspace write** (default), or **Full access** for this session. Full access requires confirmation; ds-live still asks before rehearsal or program-setting changes. Use **+** to quote a local UTF-8 text file or an existing session document. The text stays in the editable draft until you send it.
 
@@ -60,6 +60,12 @@ By default the working directory belongs to the conversation. Choose **打开本
 - **MCP:** configure local stdio servers in the project's `.ds-live/mcp.json`, for example `{"mcpServers":{"notes":{"command":"node","args":["tools/notes-server.mjs"]}}}` for an existing MCP server script. Listing configurations starts no process. Discovery and invocation each require confirmation of the launch command and operation. Do not put secrets in launch arguments.
 
 ## AI Video
+
+Under **设置 → 回复模型**, choose a provider and enter its API key and model ID. **获取思考档位** reads metadata without generating text. **测试连接** sends one actual generation request to the selected model for every provider and subscription, including Go, Token Plan and Coding Plan. It succeeds only with a complete, nonempty text response, uses provider quota, and does not play or publish the reply. Save a global effort for live replies, programming, video jobs and scheduled text; the Agent workspace keeps its own per-chat choice. All Go requests use the embedded DeepSeek Harness's native User-Agent without a ds-live suffix, along with session headers, including live replies, automated text and model lookup. This does not change the provider's usage terms or limits. Bailian subscription presets remain interactive-only. Keys are not carried to a new endpoint.
+
+The pixel MV Skill ships with ds-live. Add the complete recording and its matching LRC, SRT or VTT under Assets. An opening prop can carry the song title while credits appear separately; the tools do not guess missing names. The video runs from the intro to the end; lyric captions appear when sung. Specify start and end times only for an excerpt. A preview is not a full recording. An uploaded LRC locks the caption text, start times and every repeated occurrence. A missing line blocks export, even for quiet or spoken vocals. Replace the original in Assets if the recording is a different version. For an excerpt, add a separate line such as `--clip 12 27` to the request.
+
+For a character-led MV, describe what changes between two lines: who walks up, what they hand over, and who stays behind. The bundled [storyboard kit](.agents/skills/pixel-music-video/references/performance.md) includes recurring actors, costumes, modern and historical sets, split screens, and support for local PNG scenery and props.
 
 Install **DSH 运行环境** in Resource Center, then open **抖音连接 → ai视频**. Create a project, add images, audio or text references, describe the result and generate. It reuses your saved cloud reply API and requires a model with tool calling. The agent can read/write files, use Bash on Mac or PowerShell on Windows, install npm/Python dependencies, execute Skill scripts, operate a separate browser and connect MCP servers. It selects tools as needed rather than following a fixed workflow.
 

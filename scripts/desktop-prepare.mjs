@@ -52,6 +52,10 @@ for(const name of pages){
   await mkdir(dirname(dest),{recursive:true});await copyFile(join(root,'public',name),dest);
 }
 await rm(join(service,'src'),{recursive:true,force:true});await cp(join(root,'src'),join(service,'src'),{recursive:true});
+// Ship only the maintained pixel-MV Skill, not workspace or user-installed Skills.
+const bundledSkill=join(service,'.agents','skills','pixel-music-video');
+await rm(bundledSkill,{recursive:true,force:true});
+await cp(join(root,'.agents','skills','pixel-music-video'),bundledSkill,{recursive:true});
 await rm(join(service,'scripts'),{recursive:true,force:true});
 await mkdir(join(service,'scripts'),{recursive:true});
 for(const n of ['setup_gentle.py','gentle-requirements.txt','gentle-sources.json','gentle_assets.py','gentle_audio.py','gentle_device.py','gentle_cuda.py','gentle_worker.py','skin-sources.json']){

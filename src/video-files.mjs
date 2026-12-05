@@ -30,9 +30,9 @@ export async function videoList(root,prefix='',depth=0){
     try{if(row.isDirectory())out.push(...await videoList(root,name,depth+1));else if(row.isFile()){const s=await lstat(join(root,name));if(s.isFile()&&!s.isSymbolicLink())out.push({path:name,bytes:s.size,modifiedAt:s.mtimeMs});}}catch(e){if(e.code!=='ENOENT')throw e;} // A file can be removed between listing and stat.
   }return out;
 }
-export const videoAssetExtensions=['.png','.jpg','.jpeg','.webp','.mp3','.wav','.m4a','.txt','.md','.json'];
+export const videoAssetExtensions=['.png','.jpg','.jpeg','.webp','.mp3','.wav','.m4a','.txt','.md','.json','.lrc','.srt','.vtt'];
 export async function videoUpload(root,name,stream){
-  if(typeof name!=='string'||!videoAssetExtensions.includes(extname(name).toLowerCase()))throw Error('支持图片、音频和文字资料。');
+  if(typeof name!=='string'||!videoAssetExtensions.includes(extname(name).toLowerCase()))throw Error('支持图片、音频、文字和 LRC/SRT/VTT 字幕。');
   const safe=name.replace(/[^\p{L}\p{N}_. -]/gu,'_').slice(-100),id=randomUUID().slice(0,8),path='assets/'+id+'-'+safe;
   return storeUpload(root,path,stream);
 }

@@ -25,7 +25,7 @@ test('all sessions expose the same native and ds-live tools before the first tur
     });
     browser=await chromium.launch({executablePath:findBrowser(),headless:true});page=await browser.newPage({viewport:{width:1280,height:820}});
     await page.emulateMedia({reducedMotion:'reduce'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(origin+'/settings');await page.getByRole('menuitem',{name:'Agent 聊天',exact:true}).click();
+    await page.goto(origin+'/settings');await page.getByRole('menuitem',{name:'智能体',exact:true}).click();
     const panel=page.locator('#settings-page-agent'), workspaceChip=panel.getByRole('button',{name:'选择工作区',exact:true});
     const open=panel.getByRole('button',{name:'打开本地工作区',exact:true}),dialog=panel.getByRole('dialog',{name:'打开本地工作区',exact:true});
     const count=async n=>page.waitForFunction(({n,path})=>[...document.querySelectorAll('[role="group"]')].find(e=>e.getAttribute('aria-label')===path)?.querySelectorAll('[data-row-key^="session:"]').length===n,{n,path:project});

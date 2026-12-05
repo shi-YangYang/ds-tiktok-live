@@ -32,6 +32,26 @@ test('project paths reject traversal, hidden paths, links and special files',asy
 test('root-directory Skill installation is pinned, reusable, and preserves binary/source access',async()=>{
   const root=await temp(),skills=makeVideoSkills(root,{fetchImpl:github});try{const installed=await skills.install({repository:'test-owner/test-skill',directory:''});assert.equal(installed.commit,sha);assert.equal((await skills.list()).length,1);assert.match(await skills.read({name:'fixture-motion'}),/renderFrame/);const asset=await skills.asset({name:'fixture-motion',path:'fish.svg'});assert.equal(asset.buffer.toString(),svg);assert.equal(asset.source.commit,sha);await assert.rejects(skills.asset({name:'fixture-motion',path:'../secret'}));await skills.remove('fixture-motion');assert.equal((await skills.list()).length,0);}finally{await rm(root,{recursive:true,force:true});}
 });
+test('bundled MV is available offline, supersedes stale copies without deleting them, and ships updates to both tools and shell',async()=>{
+  const root=await temp(),store=join(root,'user'),bundledRoot=join(root,'app'),availableRoot=join(root,'available'),name='pixel-music-video';
+  const create=()=>makeVideoSkills(store,{bundledRoot,availableRoot,fetchImpl:github});
+  try{
+    const pack=join(bundledRoot,name),other=join(store,name);
+    await mkdir(join(pack,'scripts'),{recursive:true});await mkdir(other,{recursive:true});
+    await writeFile(join(pack,'SKILL.md'),'app A');await writeFile(join(pack,'scripts','mv.mjs'),'console.log("A");');
+    await writeFile(join(other,'SKILL.md'),'user-owned');await writeFile(join(other,'source.json'),JSON.stringify({name,repository:'someone/else',commit:sha}));
+    const skills=create(),dir=await skills.availableDirectory();
+    assert.equal((await skills.list()).find(s=>s.name===name).bundled,true);
+    assert.equal(await skills.read({name}),'app A');assert.equal(await readFile(join(dir,name,'SKILL.md'),'utf8'),'app A');
+    const source={repository:'test-owner/test-skill',directory:''};
+    const firstInstall=await skills.install(source);assert.deepEqual(await skills.install(source),firstInstall);
+    assert.deepEqual(await readFile(join(dir,'fixture-motion','fish.svg')),(await skills.asset({name:'fixture-motion',path:'fish.svg'})).buffer);
+    await skills.remove('fixture-motion');await assert.rejects(readFile(join(dir,'fixture-motion','SKILL.md')),{code:'ENOENT'});
+    await writeFile(join(pack,'scripts','mv.mjs'),'console.log("B");');await create().availableDirectory();
+    assert.equal(await readFile(join(dir,name,'scripts','mv.mjs'),'utf8'),'console.log("B");');
+    await assert.rejects(skills.remove(name),/内置/);assert.equal(await readFile(join(other,'SKILL.md'),'utf8'),'user-owned');
+  }finally{await rm(root,{recursive:true,force:true});}
+});
 test('Skill raw-host connection failure falls back to exact GitHub blob with digest verification',async()=>{
   const root=await temp(),body=Buffer.from(skill),blobSha=createHash('sha1').update('blob '+body.length+'\0').update(body).digest('hex');let corrupt=false;
   const skills=makeVideoSkills(root,{fetchImpl:async url=>{

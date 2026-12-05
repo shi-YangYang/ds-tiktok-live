@@ -180,6 +180,9 @@ async function scoped(context){
   return {...context,extensionFile:false,blocks:await canonicalBlocks(protectedPaths)};
 }
 // Only the extensions host, not the model's file/search tools, may read the one reserved MCP manifest.
+export async function resolveWorkspaceFile(context,rel){
+  return locate(await scoped(context),rel);
+}
 export async function readWorkspaceText(context,rel){
   const ctx=await scoped(context);ctx.extensionFile=rel==='.ds-live/mcp.json';return (await fileData(ctx,rel)).body;
 }

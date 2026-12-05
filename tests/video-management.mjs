@@ -92,3 +92,44 @@ test('registered MP4 versions are immutable copies, not aliases of a working fil
   await agent.removeFile(j.id,a.path,a.id);assert.equal(await hash(b.path),original);assert.equal(await hash('working.mp4'),original);assert.equal((await agent.status(j.id)).job.artifacts.length,1);console.log('VERSION_ISOLATION_OK registered files preserved across source overwrite; deleting one retained the other');
  }finally{await agent.close();await rm(runtime,{recursive:true,force:true});}
 });
+
+test('original LRC receipt survives sessions; only a user replacement can revise it',async()=>{
+ const {snapshotLrcInputs,requestedLrcClip}=await import('../src/video-lyric-inputs.mjs');
+ const runtime=await temp(),agent=agentFor(runtime);
+ try{
+  const job=await agent.create(),dir=join(runtime,'video-agent/projects',job.id,'files');
+  const upload=await agent.upload(job.id,'words.lrc',[Buffer.from('[00:00.20]LIGHT')]);
+  const src=join(dir,upload.path);
+  const before=await snapshotLrcInputs(dir,job);
+  await writeFile(join(dir,'assets/edited.vtt'),'WEBVTT');
+  await writeFile(src,'[00:00.50]DARK');
+  assert.equal(before[0].bytes.toString(),'[00:00.20]LIGHT');
+  await assert.rejects(snapshotLrcInputs(dir,job),/改写/);
+  await agent.replaceAsset(job.id,upload.path,'new.lrc',[Buffer.from('[00:00.30]TURN')]);
+  const data=JSON.parse(await readFile(join(dir,'../job.json'),'utf8'));
+  assert.deepEqual((await snapshotLrcInputs(dir,data)).map(s=>s.bytes.toString()),['[00:00.30]TURN']);
+  delete data.lrcInputs;await writeFile(join(dir,'assets/alternative.lrc'),'[00:00.80]WRONG');
+  assert.deepEqual((await snapshotLrcInputs(dir,data)).map(s=>s.path),[upload.path]);
+  await agent.removeFile(job.id,upload.path);assert.deepEqual(await snapshotLrcInputs(dir,job),[]);
+  assert.deepEqual(requestedLrcClip('请生成 MV\n选段 12–27 秒'),{sourceIn:12,sourceOut:27});
+  assert.equal(requestedLrcClip('不要只做前 15 秒'),undefined);
+ }finally{await agent.close();await rm(runtime,{recursive:true,force:true});}
+});
+
+test('video agent refuses external register before inspecting an unverified file in LRC jobs',{skip:!process.env.DS_VIDEO_ENGINE},async()=>{
+ const runtime=await temp();const paths=videoRuntimePaths(process.env.DS_VIDEO_ENGINE);
+ let calls=0,toolOutput='';
+ const agent=makeVideoAgent({runtime,resource:{...resource,paths:async()=>paths},model:async()=>({model:'lyric-fixture',baseUrl:'http://unused.invalid'}),fetchImpl:async(_,o)=>{
+  const data=JSON.parse(o.body);calls++;
+  if(calls===1)assert(data.messages.some(x=>JSON.stringify(x.content).includes('字幕的原始 LRC')));
+  if(calls===1)return Response.json({choices:[{index:0,finish_reason:'tool_calls',message:{role:'assistant',content:'',tool_calls:[{id:'one',type:'function',function:{name:'ds_video_register',arguments:'{"path":"no-file.mp4"}'}}]}}]});
+  toolOutput=data.messages.filter(m=>m.role==='tool').map(m=>m.content).join('\n');
+  return Response.json({choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:'已停止登记。'}}]});
+ }});
+ try{
+  const job=await agent.create();await agent.upload(job.id,'song.lrc',[Buffer.from('[00:00.10]LIGHT')]);
+  await agent.start({id:job.id,prompt:'用字幕登记本机样片'});let s;
+  for(let i=0;i<300;i++){s=await agent.status(job.id);if(!s.active)break;await delay(100);}
+  assert.equal(s.active,null);assert.equal(s.job.artifacts.length,0);assert.match(toolOutput,/原始 LRC/);assert.equal(calls,2);
+ }finally{await agent.close();await rm(runtime,{recursive:true,force:true});}
+});

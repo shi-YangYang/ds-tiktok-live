@@ -104,7 +104,7 @@ test('standalone DSH through the real settings UI and live business services',{s
     const prior=await (await post('video/create',vh,{})).json();
     browser=await chromium.launch({executablePath:findBrowser(),headless:true});page=await browser.newPage({viewport:{width:1280,height:820}});await page.emulateMedia({reducedMotion:'reduce'});
     const jsErrors=[];page.on('pageerror',e=>jsErrors.push(e.message));await page.goto(origin+'/settings');
-    const nav=page.getByRole('navigation',{name:'设置分类'});await nav.getByRole('menuitem',{name:'Agent 聊天',exact:true}).click();
+    const nav=page.getByRole('navigation',{name:'设置分类'});await nav.getByRole('menuitem',{name:'智能体',exact:true}).click();
     const panel=page.locator('#settings-page-agent'),input=panel.getByRole('textbox',{name:'发给 Agent 的消息'}),send=panel.getByRole('button',{name:'发送',exact:true});
     const tab=name=>panel.getByRole('tab',{name,exact:true});const inViewport=async locator=>{const box=await locator.boundingBox(),size=page.viewportSize();return box&&box.x>=-1&&box.y>=-1&&box.x+box.width<=size.width+1&&box.y+box.height<=size.height+1;};
     const rootFits=()=>page.evaluate(()=>{const e=document.documentElement;return e.scrollWidth<=innerWidth+1&&e.scrollHeight<=innerHeight+1;});

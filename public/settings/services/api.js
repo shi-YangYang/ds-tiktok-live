@@ -28,6 +28,7 @@ export const api = {
   model: () => json('model-settings'),
   saveModel: data => json('model-settings', data),
   listModels: data => json('model-settings/models', data),
+  modelEfforts: data => json('model-settings/reasoning', data),
   testModel: data => json('model-settings/test', data),
   resources: () => json('desktop-status'),
   checkDevice: () => json('resources/check-device', {}),

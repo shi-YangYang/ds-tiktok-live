@@ -136,7 +136,7 @@ const room=makeRoom(runtime,()=>{
 },enqueue,receiveGift,{backgroundLogin:makeDirectLogin(runtime,{profileFor:monitorProfile})});
 async function agentModel(){
   const config=JSON.parse(await readFile(join(runtime,'model-settings.json'),'utf8').catch(()=>'{"model":""}'));
-  return {model:config.model,baseUrl:config.baseUrl,apiKey:config.apiKey};
+  return {model:config.model,baseUrl:config.baseUrl,apiKey:config.apiKey,reasoningEffort:config.reasoningEffort??'default',reasoningCaps:config.reasoningCaps};
 }
 const agentVoice=async(text,signal)=>{
   if(room.state.phase!=='local'||stages.size||busy||active||working||queue.waiting().length||gifts.waiting().length||voice.state.phase!=='ready')throw Error('请先关闭舞台、断开直播监控，并等待温柔声线空闲后配音。');
@@ -189,7 +189,7 @@ function receiveGift(raw){
 }
 function reset(){
   epoch++;commentReplies.reset();cancelUnplayedProgram();autonomy.reset();recentSpoken.length=0;programPlayback=null;
-  gifts.clear();queue.clear();audio.clear();active=null;last=null;working=null;problem='';context.reset();broadcast();
+  gifts.clear();queue.clear();audio.clear();active=null;last=null;working=null;problem='';context.reset();brain.resetSession();broadcast();
 }
 async function run(program){
   if(busy)return;busy=true;
@@ -358,6 +358,7 @@ const server=http.createServer(async(req,res)=>{
         if(previous && problem===previous)problem='';
         broadcast();return json(settings);
       }
+      if(path==='/api/model-settings/reasoning')return json(await brain.discover(data));
       if(path==='/api/model-settings/models')return json(await brain.list(data));
       if(path==='/api/model-settings/test'){try{return json(await brain.test(data));}finally{broadcast();}}
       if(desktop && path==='/api/desktop-room')return json(await saveRoomPreference(data.url));

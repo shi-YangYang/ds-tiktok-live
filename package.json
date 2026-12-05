@@ -25,6 +25,7 @@
     "node": ">=22.17"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "pixi-live2d-display": "0.4.0",
     "pixi.js": "6.5.10",
     "playwright-core": "1.65.1",

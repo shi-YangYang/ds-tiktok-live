@@ -1,6 +1,7 @@
 import {mkdir,readFile,writeFile,readdir,rename,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
+import {videoSkillLibrary} from './video-skill-library.mjs';
 import {videoRead,videoRelative,videoWrite,videoList} from './video-files.mjs';
 const repoPattern=/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
 function skillDirectory(value){
@@ -9,7 +10,25 @@ function skillDirectory(value){
   // The selected directory is stripped before files reach the private local store.
 }
 const skillPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-export function makeVideoSkills(root,{fetchImpl=fetch}={}){
+export function makeVideoSkills(root,{fetchImpl=fetch,bundledRoot,availableRoot}={}){
+  const library=bundledRoot&&availableRoot?videoSkillLibrary(root,bundledRoot,availableRoot):null;
+  async function list(){
+    await mkdir(root,{recursive:true,mode:0o700});
+    const rows=[];
+    for(const entry of await readdir(root,{withFileTypes:true})){
+      if(!entry.isDirectory()||!skillPattern.test(entry.name)||entry.name===library?.builtin)continue;
+      try{const record=JSON.parse(await videoRead(join(root,entry.name),'source.json'));if(record.name===entry.name)rows.push({...record,bundled:false});}catch{}
+    }
+    if(library)rows.push(await library.bundled());
+    return rows;
+  }
+  async function activeDirectory(name){
+    if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');
+    if(!library)return join(root,name);
+    const record=name===library.builtin?await library.bundled():JSON.parse(await videoRead(join(root,name),'source.json'));
+    if(record.name!==name)throw Error('Skill 来源名称无效。');
+    await library.refresh([name===library.builtin?record:{...record,bundled:false}]);return join(library.path,name);
+  }
   async function get(url,signal,json=true){
     const r=await fetchImpl(url,{signal,redirect:'error',headers:{Accept:json?'application/vnd.github+json':'application/octet-stream','User-Agent':'ds-live-video-agent'}});
     if(!r.ok)throw Error('Skill 来源返回 HTTP '+r.status+(r.status===403?'，可能达到 GitHub 访客限额。':'。'));
@@ -30,7 +49,8 @@ export function makeVideoSkills(root,{fetchImpl=fetch}={}){
     }
   }
   return {
-    async list(){await mkdir(root,{recursive:true,mode:0o700});const list=[];for(const row of await readdir(root,{withFileTypes:true})){if(!row.isDirectory()||!skillPattern.test(row.name))continue;try{list.push(JSON.parse(await readFile(join(root,row.name,'source.json'),'utf8')));}catch{}}return list;},
+    list,
+    async availableDirectory(){if(!library)return root;await library.refresh(await list());return library.path;},
     async search({query},signal){if(typeof query!=='string'||!query.trim())throw Error('请提供简短的 Skill 搜索词。');const r=await get('https://api.github.com/search/repositories?q='+encodeURIComponent(query+' skill')+'&per_page=6',signal);return (r.items||[]).map(x=>({repository:x.full_name,description:x.description,ref:x.default_branch,url:x.html_url}));},
     async inspect({repository,ref='HEAD',directory=''},signal){
       if(!repoPattern.test(repository)||typeof ref!=='string'||ref.length>100)throw Error('Skill 仓库或版本无效。');skillDirectory(directory);
@@ -50,6 +70,7 @@ export function makeVideoSkills(root,{fetchImpl=fetch}={}){
       const body=await blob(repository,sha,entry,signal),text=body.toString();
       const name=text.match(/^name:\s*["']?([a-z0-9-]+)["']?\s*$/m)?.[1];
       if(!skillPattern.test(name||'')||!text.startsWith('---')||!/^description:/m.test(text))throw Error('Skill 缺少有效的名称或说明。');
+      if(name===library?.builtin)throw Error('此名称由 ds-live 内置 Skill 使用；未更动已安装的文件。');
       await mkdir(root,{recursive:true,mode:0o700});
       // Skills are instruction/data bundles only. Never run package install hooks or load Harness plugins from them.
       const temp=join(root,'.skill-'+randomUUID());await mkdir(temp,{mode:0o700});
@@ -59,12 +80,12 @@ export function makeVideoSkills(root,{fetchImpl=fetch}={}){
           await videoWrite(temp,path,b);hashes[path]=createHash('sha256').update(b).digest('hex');}
         const record={name,repository,commit:sha,directory,installedAt:new Date().toISOString(),files:hashes};
         await writeFile(join(temp,'source.json'),JSON.stringify(record),{mode:0o600});
-        const dest=join(root,name);try{const old=JSON.parse(await readFile(join(dest,'source.json'),'utf8'));if(old.commit===sha&&old.repository===repository)return old;throw Error('同名 Skill 已安装其他版本，请先在资源中心移除。');}catch(e){if(e.code!=='ENOENT')throw e;}
-        await rename(temp,dest);return record;
+        const dest=join(root,name);try{const old=JSON.parse(await readFile(join(dest,'source.json'),'utf8'));if(old.commit===sha&&old.repository===repository){if(library)await activeDirectory(name);return old;}throw Error('同名 Skill 已安装其他版本，请先在资源中心移除。');}catch(e){if(e.code!=='ENOENT')throw e;}
+        await rename(temp,dest);if(library)await library.refresh([record]);return record;
       }finally{await rm(temp,{recursive:true,force:true});}
     },
-    async read({name,path='SKILL.md'}){if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');return (await videoRead(join(root,name),path)).toString();},
-    async asset({name,path}){if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');const source=JSON.parse(await readFile(join(root,name,'source.json'),'utf8'));return {buffer:await videoRead(join(root,name),path),source:{skill:name,repository:source.repository,commit:source.commit,path}};},
-    async remove(name){if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');await rm(join(root,name),{recursive:true,force:true});}
+    async read({name,path='SKILL.md'}){return (await videoRead(await activeDirectory(name),path)).toString();},
+    async asset({name,path}){const dir=await activeDirectory(name),source=JSON.parse(await videoRead(dir,'source.json'));return {buffer:await videoRead(dir,path),source:{skill:name,repository:source.repository,commit:source.commit,path}};},
+    async remove(name){if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');if(name===library?.builtin)throw Error('内置 Skill 随 ds-live 更新，无需移除。');await rm(join(root,name),{recursive:true,force:true});if(library)await library.remove(name);}
   };
 }
