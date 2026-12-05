@@ -22,6 +22,7 @@ During breaks the boss occasionally checks in: a warning, hurried pretend work, 
 
 - **直播设置** expands to Rooms, Autonomous Topics and Local Rehearsal. Stage size and capture details are on the Rooms page.
 - **抖音连接** expands to Douyin CLI and AI Video. CLI authorization remains separate from room login. AI Video uses the DSH SDK to create local animated videos.
+- **Agent 聊天** is a standalone DSH workspace for chatting and operating ds-live without a video project.
 - **设置** contains Reply Model and Resource Center. Download, repair and device controls appear beside each resource name.
 
 Settings use labels beside controls, wrapping within the control column on small screens. See the [AI video implementation notes](specs/spec-018-douyin-connection/spec.md) for engine choices and boundaries.
@@ -36,15 +37,44 @@ This account is separate from the live-room browser session. **Post comments and
 
 The component is downloaded on demand from the official CDN, not redistributed in the installer. Credentials are stored unencrypted in the system user's private application data under `official-cli/auth`; do not share this folder. The vendor CLI may update itself and collect device information; see the [official guide](https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/douyin-open-cli-installation-guide.md). Only allowlisted operations can run. If a component change fails verification, Resource Center offers reinstalling the supported version.
 
+## Agent Chat
+
+Open **Agent 聊天** to enter the full-window Harness workspace. The embedded workspace reuses MIT-licensed client components from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness); ds-live supplies the session and tool bindings. Start or find a session in the left sidebar, write in **对话**, or switch to **轨迹** to inspect tool activity. Return to ds-live from the sidebar. It shares the **DSH 运行环境** installation and cloud model configuration with AI Video, not its projects, conversation history or documents. Conversations and documents are stored locally; prompts still go to the configured cloud provider.
+
+Use the access selector in the composer, or type `/permission`, to choose **Read only**, **Workspace write** (default), or **Full access** for this session. Full access requires confirmation; ds-live still asks before rehearsal or program-setting changes. Use **+** to quote a local UTF-8 text file or an existing session document. The text stays in the editable draft until you send it.
+
+Choose **+ → Add image** or paste a PNG, JPEG, or WebP. Image understanding requires a compatible configured model. Type `@keyword` to find files and folders in this project or messages and documents from other chats. Preview before inserting. A folder quotes one level of names; a binary or large file contributes only its relative path. **Reasoning effort** applies to this chat only. Choose the model default to send no override. All chats use the same model from Settings.
+
+While the Agent is working, **Queue for next turn** adds an editable follow-up; **Steer this turn** supplies text at the next execution step. It does not undo finished work. Resolve any pending approval first. Stopping or quitting discards pending turns. Use **…** on a chat to pin or delete it without touching the external project.
+
+**Trace** shows searchable steps, subagents, and provider-reported usage. **Plugins** searches the installed SDK’s official catalog, toggles supported components, and imports Markdown Skills. **Commands** inserts a command into the draft without submitting it. **Automation** can periodically capture local status or send a standalone prompt to the configured model while ds-live is open. Scheduled prompts do not access chats, files, or tools and may incur API charges.
+
+
+Ask for the current queue length or say “Set the autonomous content interval to 75 seconds.” Reads return live service state. Changes to the program settings and local rehearsal messages show the exact action and require one-time confirmation. A rehearsal receipt means queued, not played. You can also list, create and rename video projects and save or download text documents in the conversation.
+
+Every session starts with **both the native DeepSeek Harness tools and the ds-live tools**. Use files, code search and the terminal alongside live status, narration and video production. Open **工具** in the sidebar to inspect the installed runtime’s tool list without a paid model call.
+
+By default the working directory belongs to the conversation. Choose **打开本地工作区** to use an existing folder instead; this changes the working directory, not the tools available. Deleting a chat leaves that external folder untouched. Native tools follow the Harness permission policy; answer its approvals and questions directly in the chat. The ds-live rehearsal, settings and production tools retain their own confirmations. Project data and tool results may be sent to your configured model.
+
+- **Skills:** put instructions in the project's `.agents/skills/<name>/SKILL.md` and ask the agent to use them. Opening a folder never runs Skill scripts.
+- **MCP:** configure local stdio servers in the project's `.ds-live/mcp.json`, for example `{"mcpServers":{"notes":{"command":"node","args":["tools/notes-server.mjs"]}}}` for an existing MCP server script. Listing configurations starts no process. Discovery and invocation each require confirmation of the launch command and operation. Do not put secrets in launch arguments.
+
 ## AI Video
 
-Install **DSH 视频 Agent** in Resource Center, then open **抖音连接 → ai视频**. Create a project, add images, audio or text references, describe the result and generate. It reuses your saved cloud reply API and requires a model with tool calling. The agent finds and installs Skills as needed, writes HTML/CSS/JavaScript animation, and uses built-in tools to produce MP4 files rather than choosing a fixed workflow.
+Install **DSH 运行环境** in Resource Center, then open **抖音连接 → ai视频**. Create a project, add images, audio or text references, describe the result and generate. It reuses your saved cloud reply API and requires a model with tool calling. The agent can read/write files, use Bash on Mac or PowerShell on Windows, install npm/Python dependencies, execute Skill scripts, operate a separate browser and connect MCP servers. It selects tools as needed rather than following a fixed workflow.
 
-The page shows execution records, rendering progress, errors and a video preview, with stop, revise and export controls. Runs have no application-imposed model-request count or total-duration cap and can be stopped manually. Cloud API charges and provider limits still apply. Each render supports 1–60 seconds up to 1080 × 1920 with an optional local soundtrack. For narration with the existing gentle voice, disconnect room monitoring, close the stage and wait for the voice worker to be idle.
+Use **制作任务** to create or refine the selected video. Follow-up messages retain the same project's context. Public replies, tool activity and rendering progress are visible; you can stop a run or retry a failed message.
 
-This version uses Skill instructions and assets, not their Python, npm or system scripts. Automatic beat analysis, source-video editing and external image/video generation services are not included. Check asset permissions before use. Outputs and publication drafts stay local; export the MP4 and choose it in Douyin CLI, where publishing still requires your confirmation.
+- **Projects:** create, switch, rename and delete. Deletion requires confirmation and removes that project's assets, outputs and conversation.
+- **Assets:** upload multiple files, preview, download, replace with the same file type or delete. Replacement preserves the path. Deletion can affect future renders, but not existing MP4s.
+- **Outputs:** select, play, export or delete an individual version. Further revisions produce new versions without overwriting previous ones.
+- **Conversation:** saved per project across restarts, separately from the live-room context that resets on startup. Clearing a conversation resets its Agent session but keeps assets and outputs. Project deletion, asset replacement and conversation clearing are blocked while a task or upload is in progress.
 
-DSH has a separate Node 24 runtime; the application service's Node is unchanged. Apple Silicon Macs and Windows x64 are supported, with cancellable installation; Chrome or Edge must be installed. Projects persist in the application's `video-agent/projects` data directory, but interrupted runs never resume automatically. Skill sources, pinned revisions and hashes are stored in `video-agent/skills`; remove Skills in Resource Center. The agent receives no live-room credentials, CLI tokens or cloud API key. Requirements and project text sent to the model are subject to your provider's data policy.
+Video runs have no application-imposed request-count, output-token, task-duration, prompt-length, asset-size, video-duration or resolution quota and can be stopped manually. Practical capacity depends on the selected model and local memory, disk and renderer. Cloud API charges and provider limits still apply. Local soundtracks are supported. For narration with the existing gentle voice, disconnect room monitoring, close the stage and wait for the voice worker to be idle.
+
+Ask the agent to install and run a suitable Skill, analyze audio or edit with FFmpeg. Python packages use a project venv, not the live voice environment. Script-produced MP4s are validated before preview/export. MCP supports stdio and Streamable HTTP; connections are saved per project. Additional accounts and paid services still require your authorization. Check asset permissions before use. Outputs and publication drafts stay local; export the MP4 and choose it in Douyin CLI, where publishing still requires your confirmation.
+
+DSH has a separate Node 24 runtime; the application service's Node is unchanged. Apple Silicon Macs and Windows x64 are supported, with cancellable installation; Chrome or Edge must be installed. Projects persist in the application's `video-agent/projects` data directory, but interrupted runs never resume automatically. Skill sources, pinned revisions and hashes are stored in `video-agent/skills`; remove Skills in Resource Center. The model API key is not injected into the agent, and its browser does not share live-room or CLI sessions. However, the shell runs with your OS user permissions, not inside an OS sandbox; only run trusted Skills and MCP servers. Requirements and project text sent to the model are subject to your provider's data policy.
 
 ## Autonomous topics
 
@@ -66,7 +96,7 @@ Settings and the stage work as on Windows. Closing Settings exits both windows. 
 
 ## Windows desktop edition (x64)
 
-1. Run `ds-live-1.0.0-windows-x64-setup.exe`. The app includes Node and uses WebView2 (the installer downloads the runtime if missing). Only **直播设置** (Settings) opens at launch. Select **显示大肥鱼** in its upper-right corner to open **【大肥鱼】**, the separate stage window for capture.
+1. Run `ds-live-1.0.0-windows-x64-setup.exe`. The app includes Node and uses WebView2 (the installer downloads the runtime if missing). Only the **ds-live** main window opens at launch. Select **显示大肥鱼** in its upper-right corner to open **【大肥鱼】**, the separate stage window for capture.
 2. In **回复模型**, enter your cloud API URL, key and model ID, test the connection and save. Download the gentle voice pack from **资源中心** (Resource Center) (about 5.43 GB plus inference dependencies). A private Python runtime is included, and the voice loads without a restart. The single **已准备** badge means both replies and speech are ready. For missing DLLs, install the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 3. In Douyin Live Companion use the portrait canvas and **Add source → [Window Capture](https://streamingtool.douyin.com/docs/guide_window) → 【大肥鱼】**. Do not capture the display or Settings. Keep the stage open, not minimized. For native-resolution capture choose **1080 × 1920**; choose **适应屏幕** to fit it back onto the monitor.
 4. Check audio separately: send a test message, check the mixer and listen to a short local recording. Capture the sound **once**. You still start the actual broadcast in Live Companion. Remembering a room in Settings does not connect to it automatically.
@@ -90,7 +120,7 @@ npm ci
 npm run dev
 ```
 
-This opens the native Settings window, not a browser. Select **显示大肥鱼** to show the separate stage; **关闭大肥鱼** closes just the stage. Closing Settings exits both. The development service takes a free local port, leaving port 17871 available for OBS. Existing gentle voice assets in `.runtime/` are reused.
+The ds-live main window opens centered, up to 1280 × 820 logical pixels, and fits smaller displays without entering full screen. Press F11 to switch between full screen and a normal window. Select **显示大肥鱼** to show the separate stage; **关闭大肥鱼** closes just the stage. Closing Settings exits both. The development service takes a free local port, leaving port 17871 available for OBS. Existing gentle voice assets in `.runtime/` are reused.
 
 Changes to Settings components rebuild automatically. Press F5 or ⌘/Ctrl+R to refresh the window. For Node service changes, close Settings and run `npm run dev` again.
 

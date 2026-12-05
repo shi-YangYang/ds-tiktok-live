@@ -8,6 +8,7 @@ export const settingsNavigation = [
     {key:'official',label:'抖音cli'},
     {key:'video',label:'ai视频'}
   ]},
+  {key:'agent',label:'Agent 聊天'},
   {key:'settings',label:'设置',children:[
     {key:'model',label:'回复模型'},
     {key:'resources',label:'资源中心'}

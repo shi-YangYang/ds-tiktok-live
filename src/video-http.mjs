@@ -19,16 +19,16 @@ export function videoHttp(agent){
           createReadStream(file).on('error',()=>res.destroy()).pipe(res);
         }else json({error:'接口不存在。'},404);
       }else if(req.method==='POST'){
-        if(route==='upload'){
+        if(route==='upload'||route==='replace'){
           if(req.headers['content-type']!=='application/octet-stream')throw Error('素材上传格式无效。');
-          json(await agent.upload(u.searchParams.get('id'),decodeURIComponent(req.headers['x-file-name']||''),req));return true;
+          const id=u.searchParams.get('id'),name=decodeURIComponent(req.headers['x-file-name']||'');json(route==='replace'?await agent.replaceAsset(id,u.searchParams.get('path'),name,req):await agent.upload(id,name,req));return true;
         }
         if(!/^application\/json\b/.test(req.headers['content-type']||''))throw Error('请求格式无效。');
-        const data=await videoBody(req,32000);if(!data||Array.isArray(data)||typeof data!=='object')throw Error('请求格式无效。');
-        const actions={create:()=>agent.create(),start:()=>agent.start(data),cancel:()=>agent.cancel(),install:()=>agent.install(),'install/cancel':()=>agent.resource.cancel(),'skills/remove':()=>agent.removeSkill(data.name)};
+        const data=await videoBody(req);if(!data||Array.isArray(data)||typeof data!=='object')throw Error('请求格式无效。');
+        const actions={'projects/rename':()=>agent.renameProject(data.id,data.title),'projects/remove':()=>agent.removeProject(data.id),'files/remove':()=>agent.removeFile(data.id,data.path,data.artifactId),'chat/clear':()=>agent.clearChat(data.id),create:()=>agent.create(),start:()=>agent.start(data),cancel:()=>agent.cancel(),install:()=>agent.install(),'install/cancel':()=>agent.resource.cancel(),'skills/remove':()=>agent.removeSkill(data.name)};
         if(!Object.hasOwn(actions,route))json({error:'接口不存在。'},404);else json(await actions[route]());
       }else json({error:'请求方法无效。'},405);
-    }catch(e){if(!res.headersSent)json({error:String(e.message).slice(0,1500)},400);else res.destroy();}
+    }catch(e){if(!res.headersSent)json({error:String(e.message).slice(0,1500),code:e.code==='VIDEO_PROJECT_MISSING'?e.code:undefined},e.code==='VIDEO_PROJECT_MISSING'?404:400);else res.destroy();}
     return true;
   };
 }

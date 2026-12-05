@@ -23,18 +23,35 @@ export function videoEnvironment(home,bin){
   if(process.platform==='win32'){env.SystemRoot=process.env.SystemRoot||'C:\\Windows';env.ComSpec=join(env.SystemRoot,'System32','cmd.exe');}
   return env;
 }
-export async function videoProcess(file,args,{cwd,env,signal,onLine=()=>{},timeout=20*60*1000}={}){
+// taskkill returning is not proof of termination: preserve failures for the UI.
+export function videoWindowsStop(child,{spawnImpl=spawn,systemRoot=process.env.SystemRoot||'C:\\Windows'}={}){
+  return new Promise((yes,no)=>{
+    let killer,done=false,timer;
+    const finish=error=>{if(done)return;done=true;clearTimeout(timer);
+      if(error){try{child.kill('SIGKILL');}catch{}const e=Error('无法确认 Python 子进程树已关闭：'+error);e.code='VIDEO_PROCESS_CLEANUP';no(e);}else yes();
+    };
+    try{killer=spawnImpl(join(systemRoot,'System32','taskkill.exe'),['/pid',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});}catch(e){finish(e.message);return;}
+    killer.once('error',e=>finish(e.message));killer.once('close',code=>finish(code===0?null:'taskkill 退出码 '+code));
+    timer=setTimeout(()=>{finish('taskkill 超时');try{killer.kill('SIGKILL');}catch{}},10000);timer.unref();
+  });
+}
+export async function videoProcess(file,args,{cwd,env,signal,onLine=()=>{},timeout=20*60*1000,processTree=false}={}){
   return new Promise((yes,no)=>{
     if(signal?.aborted)return no(Error('操作已取消。'));
-    const child=spawn(file,args,{cwd,env,shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']});
-    let tail='',reason,timer,killTimer;
-    const stop=why=>{reason=why;child.kill('SIGTERM');killTimer=setTimeout(()=>child.kill('SIGKILL'),1500);killTimer.unref();};
+    const child=spawn(file,args,{cwd,env,shell:false,windowsHide:true,detached:processTree&&process.platform!=='win32',stdio:['ignore','pipe','pipe']});
+    let tail='',reason,timer,killTimer,treeStop;
+    const stop=why=>{reason??=why;if(treeStop||killTimer)return;
+      if(processTree&&child.pid){
+        treeStop=process.platform==='win32'?videoWindowsStop(child):(async()=>{try{process.kill(-child.pid,'SIGTERM');}catch{}await new Promise(r=>setTimeout(r,1500));try{process.kill(-child.pid,'SIGKILL');}catch{}})();
+        treeStop=treeStop.catch(e=>{clean();no(e);});
+      }else{child.kill('SIGTERM');killTimer=setTimeout(()=>child.kill('SIGKILL'),1500);killTimer.unref();}
+    };
     const abort=()=>stop(Error('操作已取消。'));
-    timer=setTimeout(()=>stop(Error('运行超时。')),timeout);signal?.addEventListener('abort',abort,{once:true});
+    if(timeout>0)timer=setTimeout(()=>stop(Error('运行超时。')),timeout);signal?.addEventListener('abort',abort,{once:true});
     for(const stream of [child.stdout,child.stderr])stream.on('data',b=>{tail=(tail+b.toString()).slice(-4000);onLine(b.toString().slice(-1000));});
     const clean=()=>{clearTimeout(timer);clearTimeout(killTimer);signal?.removeEventListener('abort',abort);};
     child.once('error',e=>{clean();no(e);});
-    child.once('close',code=>{clean();if(reason)no(reason);else if(code!==0)no(Error('组件运行失败（'+code+'）：'+tail.slice(-700)));else yes(tail);});
+    child.once('close',async code=>{await treeStop;clean();if(reason)no(reason);else if(code!==0)no(Error('组件运行失败（'+code+'）：'+tail.slice(-700)));else yes(tail);});
   });
 }
 export function videoRuntimePaths(root,platform=process.platform){

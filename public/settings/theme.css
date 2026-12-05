@@ -29,9 +29,8 @@ body{position:fixed;inset:0}
 .identity,.brand{display:flex;min-width:0;align-items:center}
 .identity{gap:12px}.identity img{width:48px;height:48px;object-fit:cover;border-radius:13px;
   background:#91c8cc;box-shadow:0 0 0 1px #a9dbd933;pointer-events:none;-webkit-user-drag:none}
-.brand{align-items:flex-start;flex-direction:column}
-.brand span{color:#b7dadf;font-size:11px;font-weight:650;letter-spacing:.09em}
-.brand h1{margin:2px 0 0;font-size:23px;line-height:1.18;color:var(--ink);letter-spacing:.015em}
+.brand{align-items:flex-start;flex-direction:column;gap:3px}
+.brand h1{margin:0;font-size:20px;line-height:1.18;color:var(--ink);letter-spacing:.015em}
 .stage-slot{margin-left:auto;flex:none}.stage-slot button,.stage-slot a{font-weight:650}
 .workspace{flex:1;min-height:0;min-width:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:0;overflow:hidden}
 .workspace.with-monitor{grid-template-columns:minmax(230px,.62fr) minmax(0,1.5fr)}
@@ -125,7 +124,7 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:
 .be-label-slot{position:relative;z-index:1}.be-label{display:inline-block}.be-icon{width:13px;height:13px}
 @media(max-width:575px){
   .mast{padding:10px 13px;gap:10px}.identity{gap:8px}.identity img{width:36px;height:36px;border-radius:10px}
-  .brand h1{font-size:18px;margin-top:1px}.brand span{font-size:10px}.stage-slot .ant-btn{height:34px;padding-inline:10px;font-size:13px}
+  .brand h1{font-size:16px}.stage-slot .ant-btn{height:34px;padding-inline:10px;font-size:13px}
   .workspace{padding:0;gap:0}
   .settings-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .settings-sidebar{padding:0 8px;overflow:visible;border-right:0;border-bottom:1px solid var(--edge)}
@@ -171,6 +170,38 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:
 .video-events{padding:0;list-style:none;display:grid;gap:8px;max-height:210px;overflow:auto}
 .video-events li{display:flex;gap:16px;overflow-wrap:anywhere}.video-events time{color:#9eb6c4;flex:none;font-variant-numeric:tabular-nums}
 .video-answer{white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0;color:#deedea;line-height:1.7}
-.video-output{margin:20px 0;padding-top:16px;border-top:1px solid #2a4558}.video-output video{display:block;width:100%;max-height:380px;background:#071722;border-radius:8px;margin-bottom:12px}
+.video-output{margin:0 0 20px}.video-output video{display:block;width:100%;max-height:380px;background:#071722;border-radius:8px;margin-bottom:12px}
 .video-progress{margin:16px 0}.video-progress>span{display:block;margin-bottom:8px}
 .video-assets{margin:0;padding-left:18px;max-height:150px;overflow:auto;overflow-wrap:anywhere}.video-assets small{color:#a2bbc9}
+
+.video-project-toolbar,.video-chat-toolbar,.video-chat-compose-actions,.video-output-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0}
+.video-project-toolbar>.ant-select{flex:1 1 200px;min-width:0}.video-project-toolbar .ant-space{flex-shrink:1;max-width:100%}
+.video-chat-toolbar{margin-bottom:12px;color:var(--muted)}
+.video-chat-log{max-height:440px;min-height:180px;overflow:auto;padding:8px 8px 12px 0;scrollbar-gutter:stable;overscroll-behavior:contain}
+.video-chat-message{margin:0 0 16px;max-width:96%;padding:12px 14px;border-left:2px solid #6acbbd;background:rgba(28,59,74,.4);border-radius:0 8px 8px 0}
+.video-chat-message.user{margin-left:8%;border-left-color:#e4bb79;background:rgba(122,95,52,.14)}
+.video-chat-author{display:flex;align-items:center;gap:10px;font-size:12px;color:#a8c6d1;margin-bottom:7px}.video-chat-author>span:not(.ant-spin){color:#c4ad87}
+.video-chat-message .ant-typography{color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;margin:0}.video-chat-pending{color:#a0b7c4;margin:0}
+.video-chat-status{font-size:12px;color:#91d9cb;margin-bottom:10px}.video-chat-compose-actions{margin-top:10px}.video-chat>.ant-alert{margin:10px 0}
+.video-assets-manager>.ant-upload-wrapper{display:block;margin:6px 0 14px}.video-assets-manager .ant-list-item-meta{min-width:0}.video-assets-manager .ant-list-item-meta-title{overflow-wrap:anywhere}.video-assets-manager .ant-list-item-action{margin-inline-start:12px}
+.video-asset-preview{min-height:100px;max-height:65vh;overflow:auto;text-align:center}.video-asset-preview img{max-width:100%;max-height:60vh;object-fit:contain}.video-asset-preview audio{width:100%}.video-asset-preview pre{white-space:pre-wrap;text-align:left;overflow-wrap:anywhere;color:#dfebef}
+.video-output-toolbar{margin-bottom:14px}.video-output-toolbar>.ant-select{min-width:170px}.video-output-meta{color:#a2bbc9;font-size:13px}
+@media(max-width:700px){.video-project-toolbar .ant-btn{font-size:13px;padding-inline:8px}.video-project-toolbar>.ant-select{flex-basis:100%}.video-assets-manager .ant-list-item{display:block}.video-assets-manager .ant-list-item-action{display:flex;margin:12px 0 0;flex-wrap:wrap;gap:6px}.video-chat-log{max-height:340px}.video-chat-message{max-width:100%}.video-chat-message.user{margin-left:4%}}
+
+.agent-workspace{max-width:940px}
+.agent-session-bar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;margin:8px 0 22px}
+.agent-session-bar .ant-select{width:100%;min-width:0}.agent-workspace>.ant-alert{margin:12px 0}
+.agent-workspace .video-chat-log{min-height:172px;max-height:clamp(220px,45vh,540px)}
+.agent-welcome{padding:22px 0 18px}.agent-welcome h3{font-size:17px;font-weight:550;margin:0 0 14px}
+.agent-welcome .ant-btn{max-width:100%;white-space:normal;height:auto;min-height:30px}
+.agent-receipt{display:flex;align-items:baseline;gap:5px 10px;flex-wrap:wrap;padding:5px 0;color:var(--mint);font-size:12px;overflow-wrap:anywhere}
+.agent-receipt strong{font-weight:600}.agent-receipt.denied,.agent-receipt.not_applied,.agent-receipt.stopped{color:var(--gold)}.agent-receipt.failed{color:#ffaba8}
+.agent-approval{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;overflow-wrap:anywhere}
+
+
+/* The operator is a full workspace; keep the other settings pages mounted when returning. */
+.shell.harness-mode {background:#fff;color-scheme:light}
+.shell.harness-mode>.mast,.shell.harness-mode .settings-sidebar,
+.shell.harness-mode>.workspace>:not(.settings-layout){display:none}
+.shell.harness-mode>.workspace,.shell.harness-mode .settings-layout{display:block;width:100%;height:100%;margin:0;padding:0}
+.shell.harness-mode .settings-content,.shell.harness-mode #settings-page-agent{width:100%;height:100%;min-height:0;overflow:hidden;margin:0;padding:0;border:0}

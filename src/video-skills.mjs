@@ -11,9 +11,9 @@ function skillDirectory(value){
 const skillPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export function makeVideoSkills(root,{fetchImpl=fetch}={}){
   async function get(url,signal,json=true){
-    const r=await fetchImpl(url,{signal:AbortSignal.any([signal||new AbortController().signal,AbortSignal.timeout(30000)]),redirect:'error',headers:{Accept:json?'application/vnd.github+json':'application/octet-stream','User-Agent':'ds-live-video-agent'}});
+    const r=await fetchImpl(url,{signal,redirect:'error',headers:{Accept:json?'application/vnd.github+json':'application/octet-stream','User-Agent':'ds-live-video-agent'}});
     if(!r.ok)throw Error('Skill 来源返回 HTTP '+r.status+(r.status===403?'，可能达到 GitHub 访客限额。':'。'));
-    const parts=[];let bytes=0;for await(const b of r.body){bytes+=b.length;if(bytes>8*1024*1024)throw Error('Skill 文件超过大小限制。');parts.push(b);}
+    const parts=[];for await(const b of r.body)parts.push(b);
     const body=Buffer.concat(parts);return json?JSON.parse(body.toString()):body;
   }
   async function blob(repository,commit,row,signal){
@@ -25,17 +25,17 @@ export function makeVideoSkills(root,{fetchImpl=fetch}={}){
       const data=await get('https://api.github.com/repos/'+repository+'/git/blobs/'+row.sha,signal);
       if(data.encoding!=='base64'||typeof data.content!=='string')throw Error('Skill 文件没有返回有效内容。');
       const bytes=Buffer.from(data.content,'base64');
-      if(bytes.length>5*1024*1024||createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')!==row.sha)throw Error('Skill 文件摘要不匹配。');
+      if(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')!==row.sha)throw Error('Skill 文件摘要不匹配。');
       return bytes;
     }
   }
   return {
     async list(){await mkdir(root,{recursive:true,mode:0o700});const list=[];for(const row of await readdir(root,{withFileTypes:true})){if(!row.isDirectory()||!skillPattern.test(row.name))continue;try{list.push(JSON.parse(await readFile(join(root,row.name,'source.json'),'utf8')));}catch{}}return list;},
-    async search({query},signal){if(typeof query!=='string'||!query.trim()||query.length>120)throw Error('请提供简短的 Skill 搜索词。');const r=await get('https://api.github.com/search/repositories?q='+encodeURIComponent(query+' skill')+'&per_page=6',signal);return (r.items||[]).map(x=>({repository:x.full_name,description:x.description,ref:x.default_branch,url:x.html_url}));},
+    async search({query},signal){if(typeof query!=='string'||!query.trim())throw Error('请提供简短的 Skill 搜索词。');const r=await get('https://api.github.com/search/repositories?q='+encodeURIComponent(query+' skill')+'&per_page=6',signal);return (r.items||[]).map(x=>({repository:x.full_name,description:x.description,ref:x.default_branch,url:x.html_url}));},
     async inspect({repository,ref='HEAD',directory=''},signal){
       if(!repoPattern.test(repository)||typeof ref!=='string'||ref.length>100)throw Error('Skill 仓库或版本无效。');skillDirectory(directory);
       const list=await get('https://api.github.com/repos/'+repository+'/contents/'+directory.split('/').map(encodeURIComponent).join('/')+'?ref='+encodeURIComponent(ref),signal);
-      return (Array.isArray(list)?list:[list]).slice(0,100).map(x=>({name:x.name,path:x.path,type:x.type}));
+      return (Array.isArray(list)?list:[list]).map(x=>({name:x.name,path:x.path,type:x.type}));
     },
     async install({repository,ref='HEAD',directory},signal){
       if(!repoPattern.test(repository)||typeof ref!=='string'||ref.length>100||typeof directory!=='string')throw Error('Skill 仓库或版本无效。');skillDirectory(directory);
@@ -45,7 +45,7 @@ export function makeVideoSkills(root,{fetchImpl=fetch}={}){
       if(tree.truncated)throw Error('仓库目录过大，请使用独立 Skill 仓库。');
       const prefix=directory?directory+'/':'';
       const files=tree.tree.filter(x=>x.path.startsWith(prefix)&&x.type!=='tree');
-      if(!files.length||files.length>100||files.some(x=>x.type!=='blob'||x.mode==='120000'||x.size>5*1024*1024)||files.reduce((a,x)=>a+(x.size||0),0)>20*1024*1024)throw Error('Skill 文件数量、类型或大小不符合安装范围。');
+      if(!files.length||files.some(x=>x.type!=='blob'||x.mode==='120000'))throw Error('Skill 为空或包含不支持的文件类型。');
       const entry=files.find(x=>x.path===prefix+'SKILL.md');if(!entry)throw Error('选定目录没有 SKILL.md。');
       const body=await blob(repository,sha,entry,signal),text=body.toString();
       const name=text.match(/^name:\s*["']?([a-z0-9-]+)["']?\s*$/m)?.[1];
@@ -63,8 +63,8 @@ export function makeVideoSkills(root,{fetchImpl=fetch}={}){
         await rename(temp,dest);return record;
       }finally{await rm(temp,{recursive:true,force:true});}
     },
-    async read({name,path='SKILL.md'}){if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');return (await videoRead(join(root,name),path,512*1024)).toString();},
-    async asset({name,path}){if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');const source=JSON.parse(await readFile(join(root,name,'source.json'),'utf8'));return {buffer:await videoRead(join(root,name),path,5*1024*1024),source:{skill:name,repository:source.repository,commit:source.commit,path}};},
+    async read({name,path='SKILL.md'}){if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');return (await videoRead(join(root,name),path)).toString();},
+    async asset({name,path}){if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');const source=JSON.parse(await readFile(join(root,name,'source.json'),'utf8'));return {buffer:await videoRead(join(root,name),path),source:{skill:name,repository:source.repository,commit:source.commit,path}};},
     async remove(name){if(!skillPattern.test(name||''))throw Error('Skill 名称无效。');await rm(join(root,name),{recursive:true,force:true});}
   };
 }

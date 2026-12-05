@@ -12,7 +12,9 @@ use tauri::{
 };
 
 const PROGRAM: &str = "【大肥鱼】";
-const SETTINGS: &str = "ds-live · 直播设置";
+const SETTINGS: &str = "ds-live";
+const SETTINGS_WIDTH: f64 = 1280.;
+const SETTINGS_HEIGHT: f64 = 820.;
 const WEBVIEW_ARGS: &str = "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
 fn official_link(raw: &str) -> Option<Url> {
@@ -164,6 +166,32 @@ fn show_panel(app: &AppHandle, which: Panel, port: u16) -> Result<(), String> {
                 // Some engines send subframe navigations to this hook. A silent
                 // preview is a regular document, never a request for a new stage.
                 (Panel::Settings, "/stage") if url.query() == Some("monitor=1") => true,
+                #[cfg(any(target_os = "macos", windows))]
+                (Panel::Settings, "/desktop-ui/pick-agent-workspace") if bare => {
+                    if let Some(win) = handle.get_webview_window("settings") {
+                        // This picker only returns a suggestion. The user still confirms
+                        // the exact directory in the settings form before creating a session.
+                        let _ = handle.run_on_main_thread(move || {
+                            let picked = rfd::FileDialog::new().set_parent(&win)
+                                .set_title("打开工作区").pick_folder()
+                                .and_then(|p| p.into_os_string().into_string().ok());
+                            if let Ok(detail) = serde_json::to_string(&picked) {
+                                let _ = win.eval(format!("window.dispatchEvent(new CustomEvent('fish-agent-workspace-picked',{{detail:{detail}}}));"));
+                            }
+                        });
+                    }
+                    false
+                }
+                (Panel::Settings, "/desktop-ui/toggle-fullscreen") if bare => {
+                    if let Some(win) = handle.get_webview_window("settings") {
+                        thread::spawn(move || {
+                            if let Err(error) = win.is_fullscreen().and_then(|full| win.set_fullscreen(!full)) {
+                                tell(&win, &format!("无法切换全屏：{error}"));
+                            }
+                        });
+                    }
+                    false
+                }
                 (Panel::Settings, "/desktop-ui/stage-state") if bare => {
                     sync_stage_state(&handle);
                     false
@@ -245,8 +273,9 @@ fn show_panel(app: &AppHandle, which: Panel, port: u16) -> Result<(), String> {
         builder=builder.decorations(false).shadow(false).inner_size(405.,720.).min_inner_size(216.,384.)
             .initialization_script("if (window === top) addEventListener('mousedown',e=>{if(e.altKey&&e.button===0){e.preventDefault();location.assign('/desktop-ui/drag')}},true)");
     } else {
-        builder = builder.inner_size(820., 620.).min_inner_size(420., 380.)
+        builder = builder.inner_size(SETTINGS_WIDTH, SETTINGS_HEIGHT).min_inner_size(420., 380.)
             .initialization_script("if(window===top) Object.defineProperty(window,'__FISH_NATIVE_SETTINGS__',{value:true});")
+            .initialization_script("if (window === top) addEventListener('keydown', e => { if (e.key === 'F11') { e.preventDefault(); if (!e.repeat) location.assign('/desktop-ui/toggle-fullscreen'); } }, true);")
             .on_page_load(|win, page| {
                 if page.event() == PageLoadEvent::Finished && page.url().path() == "/settings" {
                     sync_stage_state(win.app_handle());
@@ -276,10 +305,12 @@ fn show_panel(app: &AppHandle, which: Panel, port: u16) -> Result<(), String> {
                 y + ((height - h) / 2.).max(0.),
             );
         } else {
-            let h = (height - 68.).clamp(380., 620.);
-            builder = builder
-                .inner_size((width - 32.).clamp(420., 820.), h)
-                .position(x + 12., y + ((height - h) / 2. - 16.).max(0.));
+            let w = (width - 48.).clamp(420., SETTINGS_WIDTH);
+            let h = (height - 68.).clamp(380., SETTINGS_HEIGHT);
+            builder = builder.inner_size(w, h).position(
+                x + ((width - w) / 2.).max(0.),
+                y + ((height - h) / 2. - 16.).max(0.),
+            );
         }
     }
     builder

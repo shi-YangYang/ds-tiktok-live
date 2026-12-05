@@ -1,0 +1,152 @@
+{
+  "upstream": "https://github.com/deepseek-ai/deepseek-harness",
+  "version": "0.2.3-alpha.3",
+  "license": "MIT (../LICENSE)",
+  "integration": "ConversationContent/EmptyHero own the active/hero composer, slots, widths and scrolling; adapted InputBar uses original upstream controls and CSS, with an Ant text-only editor, no files or Lexical attachments. Actual TurnProcessNodeView and UserMessageBubble; upstream Markdown styles over local safe text parser. No Host API, remote content or account access imported.",
+  "files": [
+    {
+      "file": "ConversationContent.tsx",
+      "package": "@deepseek-ai/dsh-client-ui-conversation",
+      "path": "src/client/skeleton/ConversationContent.tsx",
+      "sourceSha256": "fb4ea024dddbec7c1f11becddfff70bbbda5f403bbb7270bd9e2f586ae8fb911",
+      "sha256": "ef69455e8345df8ef7fb12aadbdfefe2dd3fb792add1b0e2a5907b551d133531",
+      "modified": true
+    },
+    {
+      "file": "default-workspace.ts",
+      "package": "@deepseek-ai/dsh-api-workspace-controller",
+      "path": "src/default-workspace.ts",
+      "sourceSha256": "aca548c770ff767e92729ebb0b527c2ef99e7e091a951c04ea311622bcb873f8",
+      "sha256": "aca548c770ff767e92729ebb0b527c2ef99e7e091a951c04ea311622bcb873f8",
+      "modified": false
+    },
+    {
+      "file": "EmptyHero.tsx",
+      "package": "@deepseek-ai/dsh-client-ui-conversation",
+      "path": "src/client/skeleton/EmptyHero.tsx",
+      "sourceSha256": "02673dd98572e2cea3f4cd60521548a724e2c628c25fe9fbcc09fd0e7642da0a",
+      "sha256": "4bc3db8f16c558077cb826fc288f544c27174b04ceb94a1dc2cf19e6ed07ae53",
+      "modified": true
+    },
+    {
+      "file": "FishLogo.tsx",
+      "package": "@deepseek-ai/dsh-client-ui-primitives",
+      "path": "src/client/FishLogo.tsx",
+      "sourceSha256": "284e14941ee40ecb3473f424866a2f9370fb28ecdb8e5f1bbd8b1af295e5ddeb",
+      "sha256": "0b3f278f20f93c99f2c4f36b1d157f0fa3bd4d272a50f85afa341828f27a967d",
+      "modified": true
+    },
+    {
+      "file": "InputBar.module.css",
+      "package": "@deepseek-ai/dsh-client-ui-conversation",
+      "path": "src/client/skeleton/InputBar.module.css",
+      "sourceSha256": "1723c376dbf666295c52ecf144bc2b8abb1642435d60b865b167cf468f7c6eba",
+      "sha256": "1723c376dbf666295c52ecf144bc2b8abb1642435d60b865b167cf468f7c6eba",
+      "modified": false
+    },
+    {
+      "file": "HeroShell.module.css",
+      "package": "@deepseek-ai/dsh-client-ui-conversation",
+      "path": "src/client/skeleton/HeroShell.module.css",
+      "sourceSha256": "ffdbd0005ff295ce8d1e0ac586e52cd796fdbf239284d8937242e269ee95e528",
+      "sha256": "ffdbd0005ff295ce8d1e0ac586e52cd796fdbf239284d8937242e269ee95e528",
+      "modified": false
+    },
+    {
+      "file": "ConversationRoot.module.css",
+      "package": "@deepseek-ai/dsh-client-ui-conversation",
+      "path": "src/client/skeleton/ConversationRoot.module.css",
+      "sourceSha256": "82407948d963ddc3e0780fee25ac892301c6b152f32a3973a01d7c49438a8f4a",
+      "sha256": "82407948d963ddc3e0780fee25ac892301c6b152f32a3973a01d7c49438a8f4a",
+      "modified": false
+    },
+    {
+      "file": "UserMessageBubble.tsx",
+      "package": "@deepseek-ai/dsh-client-ui-primitives",
+      "path": "src/client/UserMessageBubble.tsx",
+      "sourceSha256": "55ef371e38a0f8f9d1b254898dc3a1dec89167e2cf5475ab7254aa8b7a694692",
+      "sha256": "55ef371e38a0f8f9d1b254898dc3a1dec89167e2cf5475ab7254aa8b7a694692",
+      "modified": false
+    },
+    {
+      "file": "UserMessageBubble.module.css",
+      "package": "@deepseek-ai/dsh-client-ui-primitives",
+      "path": "src/client/UserMessageBubble.module.css",
+      "sourceSha256": "c86a4623c0d64ade58cbe063129732c93f730d1cf2b892357c1e3dc6ef44871e",
+      "sha256": "c86a4623c0d64ade58cbe063129732c93f730d1cf2b892357c1e3dc6ef44871e",
+      "modified": false
+    },
+    {
+      "file": "TurnProcessNodeView.tsx",
+      "package": "@deepseek-ai/dsh-client-ui-chat",
+      "path": "src/client/chat/TurnProcessNodeView.tsx",
+      "sourceSha256": "51ed47186d088ec48d0cc2b8ddc3ce9e11fd422d50623de5a644b33b5d811db1",
+      "sha256": "5efb3a9c57bc049cd5de430cbdc0540024778e48d763a3fe15bc1ac28cfc6606",
+      "modified": true
+    },
+    {
+      "file": "turn-process.ts",
+      "package": "@deepseek-ai/dsh-client-ui-chat",
+      "path": "src/client/contract/turn-process.ts",
+      "sourceSha256": "dce44841b376607f143df8c990b4f9e54579655a2d6adc8fead2fe7112efe7ef",
+      "sha256": "047a26f20fe00298532f462efaea62c577db568c4349a32429a2bbb07cf8747e",
+      "modified": true
+    },
+    {
+      "file": "message-chrome.ts",
+      "package": "@deepseek-ai/dsh-client-ui-chat",
+      "path": "src/client/chat/message-chrome.ts",
+      "sourceSha256": "5a6c83b48f4219b4c96d558f6177b4a3135a69c17b2ef714847ca2b7fd459271",
+      "sha256": "18fe0c0c676d3f78d1d7f0349138bcece4cac9c15c06aa5c34f4447791b0e29d",
+      "modified": true
+    },
+    {
+      "file": "TurnProcessNodeView.module.css",
+      "package": "@deepseek-ai/dsh-client-ui-chat",
+      "path": "src/client/chat/TurnProcessNodeView.module.css",
+      "sourceSha256": "a20eaf9a5f4c6096b74d4a50ec48673f3044f4d5e07d8a57f1fda2225d9633ce",
+      "sha256": "a20eaf9a5f4c6096b74d4a50ec48673f3044f4d5e07d8a57f1fda2225d9633ce",
+      "modified": false
+    },
+    {
+      "file": "accessibility.module.css",
+      "package": "@deepseek-ai/dsh-client-ui-chat",
+      "path": "src/client/chat/accessibility.module.css",
+      "sourceSha256": "57cfa9a890cb754cbd2cf9ade7d7379873620b7ee86cb8f11f0177065065788d",
+      "sha256": "57cfa9a890cb754cbd2cf9ade7d7379873620b7ee86cb8f11f0177065065788d",
+      "modified": false
+    },
+    {
+      "file": "MessageItem.module.css",
+      "package": "@deepseek-ai/dsh-client-ui-chat",
+      "path": "src/client/chat/MessageItem.module.css",
+      "sourceSha256": "0f90102ab41429374f3b1ed89f3c954b986e79976a40881dc78d7f02bf9e9665",
+      "sha256": "0f90102ab41429374f3b1ed89f3c954b986e79976a40881dc78d7f02bf9e9665",
+      "modified": false
+    },
+    {
+      "file": "AssistantMarkdown.module.css",
+      "package": "@deepseek-ai/dsh-client-ui-chat",
+      "path": "src/client/chat/AssistantMarkdown.module.css",
+      "sourceSha256": "68e7d1e952906850b84641ab58376c4e99ad0ada305b70e62d96a3ab678a7876",
+      "sha256": "68e7d1e952906850b84641ab58376c4e99ad0ada305b70e62d96a3ab678a7876",
+      "modified": false
+    },
+    {
+      "file": "InputBar.tsx",
+      "package": "@deepseek-ai/dsh-client-ui-conversation",
+      "path": "src/client/skeleton/InputBar.tsx",
+      "sourceSha256": "b0601ab5a5c5681e4605a4e64e4d4a7732847bf54a8946c9c5a92bcec7953f96",
+      "sha256": "23f896e31e2352c7ba220656c554616f03b6530d289e6bdee8eb0b4e81a7ee59",
+      "modified": true
+    },
+    {
+      "file": "MarkdownText.module.css",
+      "package": "@deepseek-ai/dsh-client-ui-primitives",
+      "path": "src/client/markdown/MarkdownText.module.css",
+      "sourceSha256": "2b373e51c9963c4be3474dba0f11e5bdd327272c4b4d1b110725f0517b19da25",
+      "sha256": "2b373e51c9963c4be3474dba0f11e5bdd327272c4b4d1b110725f0517b19da25",
+      "modified": false
+    }
+  ]
+}

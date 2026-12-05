@@ -149,3 +149,14 @@ export function makeConfiguredBrain(file){
     }
   };
 }
+
+// Standalone scheduled text generation. No conversation history, tool declarations,
+// shell, workspace, or live-account methods are exposed to this call.
+export async function automatedPrompt(config,prompt,signal){
+  if(!config?.model||!config.baseUrl)throw Error('请先配置回复模型。');
+  const data=await request(config,'chat/completions',{model:config.model,stream:false,
+    messages:[{role:'user',content:prompt}]},90000,signal);
+  const result=data?.choices?.[0],text=result?.message?.content;
+  if(result?.message?.tool_calls?.length||typeof text!=='string'||!text.trim()||(config.apiKey&&text.includes(config.apiKey)))throw Error('模型没有返回可用的纯文本结果。');
+  return text.length>16000?text.slice(0,16000)+'\n（结果过长，已截断）':text;
+}

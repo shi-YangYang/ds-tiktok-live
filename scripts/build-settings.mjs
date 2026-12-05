@@ -12,7 +12,13 @@ const options = {
   bundle: true,
   format: 'esm',
   jsx: 'automatic',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    'process.env.DSH_CLIENT_TITLE': '"ds-live"',
+    'process.env.DSH_CLIENT_VERSION': 'undefined',
+    'process.env.DSH_CLIENT_COMMIT_HASH': 'undefined',
+    'process.env.DSH_CLIENT_GIT_DIRTY': 'undefined',
+  },
   target: ['chrome105', 'safari16'],
   minify: true,
   metafile: true,
@@ -49,6 +55,7 @@ async function writeNotices(inputs, destination) {
   }));
   // beUI distributes editable components through its registry, not an npm runtime.
   notices.push('beUI · Animated Badge\n\n' + await readFile(join(root, 'public/settings/vendor/beui/LICENSE.txt'), 'utf8'));
+  notices.push('DeepSeek Harness client UI · 0.2.3-alpha.3\n\n' + await readFile(join(root, 'public/settings/vendor/harness/LICENSE'), 'utf8'));
   await writeFile(destination, notices.join('\n\n--------------------\n\n'));
 }
 

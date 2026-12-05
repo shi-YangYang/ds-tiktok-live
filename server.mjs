@@ -1,7 +1,10 @@
 import http from 'node:http';
 import {makeOfficialCli} from './src/official-cli.mjs';
 import {officialCliHttp} from './src/official-cli-http.mjs';
-import {makeVideoAgent} from './src/video-agent.mjs';
+import {makeVideoAgent,makeStudioAgent} from './src/video-agent.mjs';
+import {makeStudioTools} from './src/studio-tools.mjs';
+import {makeStudioManagement} from './src/studio-management.mjs';
+import {studioAgentHttp} from './src/studio-agent-http.mjs';
 import {videoHttp} from './src/video-http.mjs';
 import { createInterface } from 'node:readline';
 import { bundledDesktop,bundledWindows,makeDesktopSetup } from './src/desktop-setup.mjs';
@@ -131,13 +134,35 @@ const room=makeRoom(runtime,()=>{
   if(!programSourceReady())cancelUnplayedProgram(true);
   broadcast();
 },enqueue,receiveGift,{backgroundLogin:makeDirectLogin(runtime,{profileFor:monitorProfile})});
-const video=makeVideoAgent({runtime,model:async()=>{
+async function agentModel(){
   const config=JSON.parse(await readFile(join(runtime,'model-settings.json'),'utf8').catch(()=>'{"model":""}'));
   return {model:config.model,baseUrl:config.baseUrl,apiKey:config.apiKey};
-},voice:async(text,signal)=>{
+}
+const agentVoice=async(text,signal)=>{
   if(room.state.phase!=='local'||stages.size||busy||active||working||queue.waiting().length||gifts.waiting().length||voice.state.phase!=='ready')throw Error('请先关闭舞台、断开直播监控，并等待温柔声线空闲后配音。');
   if(signal.aborted)throw Error('任务已取消。');return voice.speak(text);
-}}),videoRoutes=videoHttp(video);
+};
+const video=makeVideoAgent({runtime,model:agentModel,otherRunning:()=>studioAgent.running(),voice:agentVoice}),videoRoutes=videoHttp(video);
+class TrialConflict extends Error {}
+function configureAutonomy(data){
+  if(data.rehearsal===true&&room.state.phase!=='local')throw new TrialConflict('连接直播间后不可开启本机试播');
+  autonomy.configure(data);if(programGate())cancelUnplayedProgram();broadcast();return autonomyState();
+}
+function submitTrial(data){
+  if(room.state.phase!=='local')throw new TrialConflict('接入直播间后将停用试播弹幕');
+  if(replies.state('local').phase==='unconfigured')throw new TrialConflict('请先在「回复模型」中配置云端 API。');
+  return enqueue({...data,source:'trial',room:'local'});
+}
+const controls=makeStudioTools({
+  snapshot:()=>({room:room.state.phase,monitorMode:room.state.mode||null,stageClients:stages.size,audibleStage:!!audibleStage(),
+    pending:queue.waiting().length,pendingGifts:gifts.waiting().length,speaking:!!active,working:!!working,
+    voice:voice.state.phase,replyModel:replies.state(room.state.phase).phase}),
+  resources:async()=>{const [i,dsh]=await Promise.all([desktopStatus(),video.resource.inspect()]);return {actor:i.actor,voiceInstalled:i.voiceInstalled,
+    browser:i.browser,voiceFiles:{present:i.voicePack?.present,total:i.voicePack?.total},dsh:dsh.phase};},
+  autonomy:()=>autonomy.settings(),configure:configureAutonomy,trial:submitTrial,video
+});
+const studioManagement=makeStudioManagement({runtime,controls,resource:video.resource,model:agentModel,isRunning:()=>studioAgent.running()});
+const studioAgent=makeStudioAgent({runtime,management:studioManagement,model:agentModel,resource:video.resource,voice:agentVoice,controls}),agentRoutes=studioAgentHttp(studioAgent,studioManagement);
 commentReplies=makeCommentReplies({send:(q,text,options)=>room.sendReply(q,text,options),current:replyRoom,changed:broadcast});
 const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()].slice(0,n).join('');
 function enqueue(raw){
@@ -268,6 +293,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,origin).pathname;
     if(await officialHttp(req,res,path))return;
     if(await videoRoutes(req,res,path))return;
+    if(await agentRoutes(req,res,path))return;
     if(req.method==='GET' && path==='/events'){
       const isStage=new URL(req.url,origin).searchParams.get('stage')==='1';
       if(isStage)stages.add(res);
@@ -326,10 +352,7 @@ const server=http.createServer(async(req,res)=>{
         return json({ok:true});
       }
       if(path==='/api/comment-replies')return json(commentReplies.configure(data));
-      if(path==='/api/autonomy'){
-        if(data.rehearsal===true&&room.state.phase!=='local')return json({error:'连接直播间后不可开启本机试播'},409);
-        autonomy.configure(data);if(programGate())cancelUnplayedProgram();broadcast();return json(autonomyState());
-      }
+      if(path==='/api/autonomy')return json(configureAutonomy(data));
       if(path==='/api/model-settings'){
         const previous=brain.state.error,settings=brain.save(data);
         if(previous && problem===previous)problem='';
@@ -365,11 +388,7 @@ const server=http.createServer(async(req,res)=>{
         if(room.state.phase!=='local')return json({error:'接入直播间后停用模拟礼物'},409);
         return json(receiveGift({...data,source:'trial',room:'local'}),202);
       }
-      if(path==='/api/trial'){
-        if(room.state.phase!=='local')return json({error:'接入直播间后将停用试播弹幕'},409);
-        if(replies.state('local').phase==='unconfigured')return json({error:'请先在「回复模型」中配置云端 API。'},409);
-        return json(enqueue({...data,source:'trial',room:'local'}),202);
-      }
+      if(path==='/api/trial')return json(submitTrial(data),202);
       if(path==='/api/connect'){
         const u=roomURL(data.url), next=data.mode??'web';
         if(!['web','background'].includes(next)||'checkOnly' in data)return json({error:'请选择「网页监控」或「后台监控」连接直播间。'},400);
@@ -390,7 +409,7 @@ const server=http.createServer(async(req,res)=>{
       }
     }
     json({error:'没有这个页面'},404);
-  }catch(e){json({error:String(e.message).split('\n')[0]},400);}
+  }catch(e){json({error:String(e.message).split('\n')[0]},e instanceof TrialConflict?409:400);}
 });
 server.listen(listenPort,'127.0.0.1',()=>{
   context=makeLiveContext(runtime);
@@ -413,7 +432,7 @@ const heartbeat=setInterval(()=>{
 process.once('exit',()=>context?.close());
 async function shutdown(){
   if(shuttingDown)return;shuttingDown=true;epoch++;commentReplies.close();cancelUnplayedProgram();autonomy.reset();audioClients.clear();gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();await downloader?.stop().catch(()=>{});
-  await video.close();stages.clear();shiftState();shift.save();deskStory.save();voice.close();await official.close();await room.disconnect().catch(()=>{});process.exit(0);
+  await studioManagement.close();await studioAgent.close();await video.close();stages.clear();shiftState();shift.save();deskStory.save();voice.close();await official.close();await room.disconnect().catch(()=>{});process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
 if(desktop){

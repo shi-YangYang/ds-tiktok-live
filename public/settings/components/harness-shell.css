@@ -1,0 +1,60 @@
+/* AppFrame, SidebarRoot and session rows use their upstream CSS modules. These selectors are ds-live's slot content only. */
+.harness-shell{isolation:isolate;position:relative;height:100%;min-height:0;color:var(--dsw-alias-label-primary);overflow:hidden}
+.harness-sprite{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
+.harness-app{height:100%;min-height:0;color-scheme:light;background:var(--dsw-alias-bg-base)}
+.harness-shell button,.harness-shell input,.harness-shell textarea{font-family:inherit}
+.host-brand{display:inline-flex;align-items:center;gap:6px;font-size:19px;font-weight:650;letter-spacing:-.04em}
+.host-brand small{font:600 9px/1.3 ui-monospace,monospace;letter-spacing:.06em;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-base);padding:1px 3px;border-radius:3px}
+.harness-tree{min-height:0;overflow:auto}
+.harness-tree-head,.harness-back{display:flex;align-items:center;padding:4px var(--dsh-sidebar-row-padding);color:var(--dsw-alias-label-secondary)}
+.harness-tree-head{justify-content:space-between;font-size:13px}
+.harness-tree [role="treeitem"]:focus-visible,.harness-back:focus-visible{outline:2px solid var(--dsw-alias-primary);outline-offset:-2px}
+.harness-tree-head .ant-btn{color:inherit}
+.harness-tree>.ant-input-affix-wrapper{width:calc(100% - 16px);margin:2px 8px}
+.harness-back{gap:7px;width:100%;min-height:36px;cursor:pointer;border:0;background:none;border-radius:6px;font-size:13px}
+.harness-back:hover{background:var(--dsw-alias-bg-hover)}
+.harness-main{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;background:#fff}
+.harness-head{flex:none;border-bottom:1px solid #e2e4e8;background:#fff}
+.harness-title-line{display:flex;align-items:center;gap:12px;height:47px;padding:0 clamp(14px,2.2vw,28px)}
+.harness-head-blank{border:0}
+.harness-head-blank .harness-title-line{height:40px}
+.harness-title-line h2{margin:0;min-width:0;font-size:15px;color:#171a1f;line-height:1.3;font-weight:640;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.harness-mode-label{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:12px;color:#7a818d}
+.harness-top-actions{display:flex;align-items:center;gap:3px;margin-left:auto;flex:none}
+.harness-tabs.ant-tabs{padding-inline:clamp(14px,2.2vw,28px)}
+.harness-tabs.ant-tabs>.ant-tabs-nav{margin:0;min-height:0}
+.harness-tabs.ant-tabs>.ant-tabs-nav::before{border:0}
+.harness-tabs .ant-tabs-tab{padding:3px 0 8px;font-size:13px;font-weight:550}
+.harness-tabs .ant-tabs-tab+.ant-tabs-tab{margin-left:25px}
+.harness-tabs .ant-tabs-tab:not(.ant-tabs-tab-active){color:#777f89}
+.harness-tabs .ant-tabs-ink-bar{border-radius:3px}
+.harness-tabs .ant-tabs-content-holder{display:none}
+.harness-notice{flex:none;margin:8px 14px 0}
+.harness-loader{margin:10px;flex:none}
+
+.harness-inspector .ant-drawer-body{padding:6px 19px 14px}
+.harness-muted{color:#747c87;font-size:13px;margin:15px 0}
+.harness-tool-list,.harness-file-list{list-style:none;margin:0;padding:0}
+.harness-tool-list li{padding:12px 0 11px;border-bottom:1px solid #eceef1}
+.harness-tool-list li:last-child,.harness-file-list li:last-child{border-bottom:0}
+.harness-tool-list strong{display:block;font-size:14px}
+.harness-tool-list code{color:#57748d;overflow-wrap:anywhere;font-size:11px}
+.harness-tool-list p{font-size:12px;line-height:1.5;color:#68717c;margin:3px 0 0}
+.harness-file-list li{display:flex;align-items:center;gap:8px;border-bottom:1px solid #eceef1;min-height:46px}
+.harness-file-list li>svg{flex:none;color:#727c89}
+.harness-file-list li>span{min-width:0;flex:1;overflow-wrap:anywhere}
+@media(max-width:740px){
+  .harness-title-line{height:44px;gap:6px;padding:0 10px}
+  .harness-title-line h2{font-size:14px}
+  .harness-mode-label{font-size:11px;gap:3px}
+
+  .harness-tabs.ant-tabs{padding-inline:16px}
+  .harness-top-actions{gap:0}
+}
+@media(max-width:350px){.harness-mode-label{display:none}}
+
+.harness-path-field{display:flex;gap:8px;align-items:center;margin:6px 0 10px}
+.harness-mode-label{min-width:0;flex:0 1 auto;max-width:40%}.harness-mode-label svg{flex:none}.harness-mode-label>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+.harness-tool-status{display:flex;align-items:center;gap:8px;margin:12px 0;color:var(--dsw-alias-label-secondary);font-size:13px}
+.harness-tool-list p{overflow-wrap:anywhere;white-space:pre-line}

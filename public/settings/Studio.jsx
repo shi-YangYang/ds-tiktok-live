@@ -2,12 +2,17 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {App, ConfigProvider, Menu, theme} from 'antd';
 import zhCN from 'antd/es/locale/zh_CN';
-import {Cloud, FlaskConical, Layers, RadioTower, Sparkles, PanelsTopLeft, Settings2, Clapperboard, Link2} from 'lucide-react';
+import {Cloud, FlaskConical, Layers, RadioTower, Sparkles, PanelsTopLeft, Settings2, Clapperboard, Link2, MessagesSquare} from 'lucide-react';
 import {OfficialCli} from './components/OfficialCli';
 import {AiVideo} from './components/AiVideo';
+import './vendor/harness/theme/base.css';
+import './vendor/harness/theme/design-platform.css';
+import './vendor/harness/theme/gradient-shadow-text.css';
+import {AgentWorkspace} from './components/AgentWorkspace';
 import {useOfficialCli} from './services/official';
-import {useVideoAgent} from './services/video';
+import {useVideoAgent,useStudioAgent} from './services/video';
 import {settingsNavigation,pageGroup} from './services/navigation';
+import {api} from './services/api';
 import {settingsView} from './services/desktop';
 import {useLiveSettings} from './services/session';
 import {Room} from './components/Room';
@@ -52,8 +57,16 @@ function Studio(){
   },[]);
   const official=useOfficialCli(tab==='official'||tab==='resources');
   const video=useVideoAgent(tab==='video'||tab==='resources');
+  const agent=useStudioAgent(tab==='agent');
   const compact=useMatch('(max-width: 575px)'),compactStudio=useMatch('(max-width: 940px)');
-  const title=settingsView?'直播设置':'导播台',inlineMonitor=!settingsView&&compactStudio;
+  const inHarness=tab==='agent',[modelLabel,setModelLabel]=useState('');
+  useEffect(()=>{
+    if(!inHarness)return;
+    let current=true;
+    api.model().then(s=>{if(current)setModelLabel(s.model||'');}).catch(()=>{if(current)setModelLabel('');});
+    return ()=>{current=false;};
+  },[inHarness]);
+  const inlineMonitor=!settingsView&&compactStudio;
   const items=[
     {key:'room',label:'直播间',icon:<RadioTower/>,children:<Room live={live} monitor={inlineMonitor?<Monitor live={live}/>:null}/>},
     {key:'autonomy',label:'自主内容',icon:<Sparkles/>,children:<Autonomy live={live}/>},
@@ -61,21 +74,25 @@ function Studio(){
     {key:'model',label:'回复模型',icon:<Cloud/>,children:<ReplyModel live={live}/>},
     {key:'official',label:'抖音cli',icon:<PanelsTopLeft/>,children:<OfficialCli official={official} go={go} active={tab==='official'}/>},
     {key:'video',label:'ai视频',icon:<Clapperboard/>,children:<AiVideo video={video} go={go}/>},
+    {key:'agent',label:'Agent 聊天',icon:<MessagesSquare/>,children:<AgentWorkspace agent={agent} go={go} modelLabel={modelLabel}/>},
     {key:'resources',label:'资源中心',icon:<Layers/>,
       children:<Resources live={live} official={official} video={video} go={go} active={tab==='resources'}/>}
   ];
   const icons=Object.fromEntries(items.map(item=>[item.key,item.icon]));
   const menuItems=settingsNavigation.map(item=>({...item,icon:item.key==='live'?<RadioTower/>:item.key==='settings'?<Settings2/>:item.key==='douyin'?<Link2/>:icons[item.key],
     children:item.children?.map(page=>({...page,icon:icons[page.key]}))}));
-  useEffect(()=>{document.title='ds-live · '+title;},[title]);
-  return <div className={'shell '+(settingsView?'settings-view':'studio-view')}>
+  useEffect(()=>{document.title=inHarness?'ds-live · DeepSeek Harness':'ds-live';},[inHarness]);
+  return <div className={'shell '+(settingsView?'settings-view':'studio-view')+(inHarness?' harness-mode':'')}>
     <header className="mast">
       <div className="identity"><img src="/assets/feiyu-mark.png" alt="大肥鱼娘" width="48" height="48" draggable="false"/>
-        <div className="brand"><span>ds-live</span><h1>{title}</h1></div></div>
-      <button className="readiness-link" type="button" aria-label={(live.ready?'已准备':'准备中')+'，查看资源中心'} title="查看资源中心" onClick={()=>go('resources')}>
-        <AnimatedBadge size="sm" id="readiness" role="status" aria-live="polite"
-        aria-label={'直播准备状态：'+(live.ready?'已准备':'准备中')} status={live.ready?'success':'loading'}>{live.ready?'已准备':'准备中'}</AnimatedBadge>
-      </button>
+        <div className="brand">
+          <h1>ds-live</h1>
+          <button className="readiness-link" type="button" aria-label={(live.ready?'已准备':'准备中')+'，查看资源中心'} title="查看资源中心" onClick={()=>go('resources')}>
+            <AnimatedBadge size="sm" id="readiness" role="status" aria-live="polite"
+              aria-label={'直播准备状态：'+(live.ready?'已准备':'准备中')} status={live.ready?'success':'loading'}>{live.ready?'已准备':'准备中'}</AnimatedBadge>
+          </button>
+        </div>
+      </div>
       <div className="stage-slot"><StageButton visible={live.visible}/></div>
     </header>
     <main className={'workspace'+(!settingsView&&!compactStudio?' with-monitor':'')}>

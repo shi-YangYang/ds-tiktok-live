@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "paths": {
+      "@deepseek-ai/dsh-client-ui-primitives/client": ["./visual-primitives.ts"],
+      "@deepseek-ai/dsh-util-workspace-path": ["./@deepseek-ai/dsh-util-workspace-path/src/index.ts"]
+    }
+  }
+}

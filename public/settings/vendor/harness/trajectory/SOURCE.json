@@ -1,0 +1,14 @@
+{
+  "name": "@deepseek-ai/dsh-client-ui-trajectory",
+  "version": "0.2.3-alpha.3",
+  "directory": "packages/client/ui-trajectory/src/client",
+  "license": "../LICENSE",
+  "unmodified": {
+    "TrajectoryCell.tsx": "bc2ff0d0a743e6e903b17beccf50eae5c1672782b25a381e1c46a0febc19857d",
+    "TrajectoryCell.module.css": "aa45ae24a5fc0584b42545070eb89c333cf1c64b6ec270a3dbbeef9c6de72da5",
+    "trajectory-record.ts": "741ec39b3b155d942837337e44201fcb9b6c97d266bfe5f1d34701c6ff69d6b7",
+    "TrajectoryGroupHeader.tsx": "f4a55129feeabd875e4631436395fd2d44f1ab39cf5e39376546c1c3e4e9fee4",
+    "TrajectoryGroupHeader.module.css": "b08362f0a3525131a9764d523c4b6bac5d9a9ee0a3b8aeec4c70253c5cb764e8",
+    "TrajectoryTurn.module.css": "77877a5afcf4cf2f33e680ad495c1713c6f798d21e44aa7cb53a1e7e987bd21a"
+  }
+}
