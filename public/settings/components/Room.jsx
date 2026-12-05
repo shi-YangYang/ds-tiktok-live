@@ -1,10 +1,11 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {App, Badge, Button, Form, Input, Radio, Switch} from 'antd';
+import {App, Badge, Button, Input, Radio, Switch} from 'antd';
 import {Bookmark, Hash, Link2} from 'lucide-react';
 import {api} from '../services/api';
+import {StageSettings} from './Stage';
 import {settingsView} from '../services/desktop';
 import {roomOccupied} from '../services/session';
-import {Field, Panel, useValidation} from './shared';
+import {Field, Panel, SettingsForm, useValidation} from './shared';
 
 const phases = {
   local: ['未连接','default'], opening: ['连接中','processing'], waiting: ['等待首条互动','warning'],
@@ -17,9 +18,9 @@ function roomStatus(online, room) {
   if (!room || room.phase === 'local') return [label,tone,''];
   const {phase,received=0,giftReceived=0} = room;
   if (room.mode==='background' && phase==='login_required')
-    return ['等待抖音登录','warning',room.detail || '请在打开的抖音窗口中登录，完成后重新检查。'];
+    return ['等待直播间登录','warning',room.detail || '请在打开的抖音窗口中登录，完成后重新检查。'];
   if (room.mode==='background' && phase==='login_ready')
-    return ['已确认登录','success',room.detail || '尚未监控直播间。点「开始后台监控」继续。'];
+    return ['直播间已登录','success',room.detail || '尚未监控直播间。点「开始后台监控」继续。'];
   if (room.mode==='background' && room.transport==='page-stream' && ['waiting','watching'].includes(phase)) {
     const counts=`已读新弹幕 ${received} 条 · 礼物 ${giftReceived} 条`;
     return [label,tone,[room.browser,received||giftReceived?counts:'等待官网消息通道的新互动 · '+counts].filter(Boolean).join(' · ')];
@@ -63,7 +64,7 @@ function CommentReplies({live}) {
         loading={live.busy==='comment-replies'} disabled={!live.online||!!live.busy||(!connected&&!enabled)}
         onChange={value=>void live.run('comment-replies',()=>api.commentReplies({enabled:value}))}/>
     </div>
-    <p className="quiet">{connected?'回答生成后，以登录账号在当前直播间艾特观众并发送。仅本场开启。':'连接直播间后开启；回答生成后自动艾特观众并发送，不等播音。'}</p>
+    {connected&&<p className="quiet">回答生成后，以登录账号在当前直播间艾特观众并发送。仅本场开启。</p>}
     <div className="actions" role="status" aria-live="polite">
       <Badge status={tone} text={label}/>
       <span className="quiet">已提交 {count(status?.sent)} 条 · 待发 {count(status?.pending)} 条{count(status?.failed)>0?' · 失败 '+count(status.failed)+' 条':''}</span>
@@ -71,7 +72,7 @@ function CommentReplies({live}) {
     {status?.detail&&<p className={['error','unknown'].includes(status.phase)?'resource-error':'quiet'}>{status.detail}</p>}
   </section>;
 }
-export function Room({live}) {
+export function Room({live,monitor}) {
   const {message} = App.useApp(), invalid = useValidation();
   const [address, setAddress] = useState(''), [memory, setMemory] = useState(null);
   const touched = useRef(false), field = useRef(null);
@@ -118,26 +119,28 @@ export function Room({live}) {
   const [label,tone,detail] = roomStatus(online,room);
   const attached = online && room?.phase && room.phase !== 'local';
   return <Panel title="连接直播间" action={<Badge id="phase" status={tone} text={label}/>}>
-    <Form layout="vertical" noValidate onFinish={connect}>
+    <SettingsForm noValidate onFinish={connect}>
       <Field label="弹幕来源" id="room-mode">
         <Radio.Group id="room-mode" name="room-mode" aria-label="弹幕来源" value={source} onChange={e=>setSource(e.target.value)}
           disabled={locked} optionType="button" buttonStyle="solid" options={[{value:'web',label:'网页监控'},{value:'background',label:'后台监控'}]}/>
       </Field>
-      <Field label="抖音房间号或直播链接" id="url">
+      <Field label="直播间" id="url">
         <Input id="url" ref={field} value={displayAddress} disabled={locked} autoComplete="off" spellCheck={false}
           prefix={<Hash size={15}/>} placeholder="房间号或 https://live.douyin.com/…" onChange={e=>{touched.current=true; setAddress(e.target.value);}}/>
       </Field>
-      <div className="actions">
+      <Field label="连接操作"><div className="actions">
         {(!occupied || loginAction) && <Button id="connect" type="primary" htmlType="submit" icon={<Link2/>} loading={busy==='connect'||busy==='check-login'} disabled={loginAction?(!online||!!busy||!room.url):locked}>
           {checkingLogin?'我已登录，重新检查':readyToMonitor?'开始后台监控':'连接直播间'}
         </Button>}
         {attached && <Button id="off" type={occupied&&!loginAction?'primary':'default'} disabled={!online||!!busy} loading={busy==='disconnect'} onClick={disconnect}>{checkingLogin?'取消登录':readyToMonitor?'取消':'断开连接'}</Button>}
         {memory !== null && <Button id="remember-room" icon={<Bookmark/>} disabled={!online||!!busy} onClick={()=>remember()}>记住这个房间</Button>}
-      </div>
-    </Form>
+      </div></Field>
+    </SettingsForm>
     {memory && <div className="saved-room"><span>已记住房间 {memory.split('/').filter(Boolean).at(-1)}</span><Button id="forget-room" type="link" size="small"
       disabled={!online||!!busy} onClick={()=>remember(true)}>清除记录</Button></div>}
     {online && <p className="quiet room-detail" role="status">{detail || (source==='web'?'连接后打开直播间浏览器窗口。':'后台监控前会检查登录；需要登录时会打开抖音窗口。')}</p>}
     <CommentReplies live={live}/>
+    <StageSettings visible={live.visible}/>
+    {monitor}
   </Panel>;
 }

@@ -34,3 +34,16 @@ export function Monitor({live}) {
     <code>{stageURL}</code>
   </section>;
 }
+
+export function StageSettings({visible}) {
+  if(nativeWindow&&!visible)return null;
+  return <section className="resource-section" aria-labelledby="stage-settings-heading">
+    <div className="resource-heading"><h3 id="stage-settings-heading">{nativeWindow?'舞台尺寸':'有声舞台地址'}</h3>
+      {nativeWindow&&<div className="actions">
+        <Button size="small" id="fit-stage" onClick={()=>desktopAction('fit')}>适应屏幕</Button>
+        <Button size="small" id="hd-stage" onClick={()=>desktopAction('hd')}>1080 × 1920</Button>
+      </div>}
+    </div>
+    {!nativeWindow&&<code id="capture-target">{stageURL}</code>}
+  </section>;
+}

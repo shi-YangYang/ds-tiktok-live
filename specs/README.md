@@ -16,6 +16,8 @@
 - [014 · 老板巡岗与今日小任务](spec-014-desk-play/spec.md)
 - [015 · 抖音官方 CLI 桌面集成](spec-015-official-cli/spec.md)
 - [016 · Mac Apple 芯片版与 Windows x64 发布](spec-016-desktop-releases/spec.md)
+- [017 · 设置导航与资源中心整理](spec-017-settings-layout/spec.md)
+- [018 · 抖音连接与 AI 视频](spec-018-douyin-connection/spec.md)
 
 涉及多页联动或改变用户行为时，复制 [_template](_template/) 到 `spec-编号-短名/`，按下面的顺序维护：
 

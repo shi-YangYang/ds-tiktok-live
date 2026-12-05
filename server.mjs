@@ -1,6 +1,8 @@
 import http from 'node:http';
 import {makeOfficialCli} from './src/official-cli.mjs';
 import {officialCliHttp} from './src/official-cli-http.mjs';
+import {makeVideoAgent} from './src/video-agent.mjs';
+import {videoHttp} from './src/video-http.mjs';
 import { createInterface } from 'node:readline';
 import { bundledDesktop,bundledWindows,makeDesktopSetup } from './src/desktop-setup.mjs';
 import { pruneLegacyChat } from './src/prune-legacy-chat.mjs';
@@ -129,6 +131,13 @@ const room=makeRoom(runtime,()=>{
   if(!programSourceReady())cancelUnplayedProgram(true);
   broadcast();
 },enqueue,receiveGift,{backgroundLogin:makeDirectLogin(runtime,{profileFor:monitorProfile})});
+const video=makeVideoAgent({runtime,model:async()=>{
+  const config=JSON.parse(await readFile(join(runtime,'model-settings.json'),'utf8').catch(()=>'{"model":""}'));
+  return {model:config.model,baseUrl:config.baseUrl,apiKey:config.apiKey};
+},voice:async(text,signal)=>{
+  if(room.state.phase!=='local'||stages.size||busy||active||working||queue.waiting().length||gifts.waiting().length||voice.state.phase!=='ready')throw Error('请先关闭舞台、断开直播监控，并等待温柔声线空闲后配音。');
+  if(signal.aborted)throw Error('任务已取消。');return voice.speak(text);
+}}),videoRoutes=videoHttp(video);
 commentReplies=makeCommentReplies({send:(q,text,options)=>room.sendReply(q,text,options),current:replyRoom,changed:broadcast});
 const clean=(s,n)=>[...String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()].slice(0,n).join('');
 function enqueue(raw){
@@ -258,6 +267,7 @@ const server=http.createServer(async(req,res)=>{
   try {
     const path=new URL(req.url,origin).pathname;
     if(await officialHttp(req,res,path))return;
+    if(await videoRoutes(req,res,path))return;
     if(req.method==='GET' && path==='/events'){
       const isStage=new URL(req.url,origin).searchParams.get('stage')==='1';
       if(isStage)stages.add(res);
@@ -403,7 +413,7 @@ const heartbeat=setInterval(()=>{
 process.once('exit',()=>context?.close());
 async function shutdown(){
   if(shuttingDown)return;shuttingDown=true;epoch++;commentReplies.close();cancelUnplayedProgram();autonomy.reset();audioClients.clear();gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();await downloader?.stop().catch(()=>{});
-  stages.clear();shiftState();shift.save();deskStory.save();voice.close();await official.close();await room.disconnect().catch(()=>{});process.exit(0);
+  await video.close();stages.clear();shiftState();shift.save();deskStory.save();voice.close();await official.close();await room.disconnect().catch(()=>{});process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
 if(desktop){

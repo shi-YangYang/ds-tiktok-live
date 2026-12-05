@@ -18,9 +18,17 @@ During breaks the boss occasionally checks in: a warning, hurried pretend work, 
 
 **Gift reactions.** 小心心 gets a head tilt and floating hearts, 玫瑰 a flower to smell, and 墨镜 a quick switch back to coding. The desk chalkboard lists all three. Each comes with a prerecorded gentle-voice line, so a gift needs no model download or live synthesis. The current reply always finishes first; queued gifts then play in arrival order before chat resumes. Other gifts are noted but do not trigger a reaction. To listen locally, open the stage with sound, choose a gift under “本机试播 → 试播礼物” and click “模拟送礼”.
 
-## Douyin tools
+## Settings navigation
 
-The **抖音工具** settings tab integrates all 44 public business operations in official **douyin-open-cli 1.0.8**: posts and publishing, post comments, search, account information, history, AI avatars and custom-code avatars. Install it in Resource Center, then scan the authorization QR code. No terminal or separate CLI installation is needed. Apple Silicon Macs and Windows x64 / ARM64 are supported, with download progress, cancellation and checksum verification.
+- **直播设置** expands to Rooms, Autonomous Topics and Local Rehearsal. Stage size and capture details are on the Rooms page.
+- **抖音连接** expands to Douyin CLI and AI Video. CLI authorization remains separate from room login. AI Video uses the DSH SDK to create local animated videos.
+- **设置** contains Reply Model and Resource Center. Download, repair and device controls appear beside each resource name.
+
+Settings use labels beside controls, wrapping within the control column on small screens. See the [AI video implementation notes](specs/spec-018-douyin-connection/spec.md) for engine choices and boundaries.
+
+## Douyin CLI
+
+The **抖音cli** settings tab integrates all 44 public business operations in official **douyin-open-cli 1.0.8**: posts and publishing, post comments, search, account information, history, AI avatars and custom-code avatars. Install it in Resource Center, then scan the authorization QR code. No terminal or separate CLI installation is needed. Apple Silicon Macs and Windows x64 / ARM64 are supported, with download progress, cancellation and checksum verification.
 
 Use the forms and file picker, or full JSON for complex requests. Uploads, publications, edits and deployments require a one-time confirmation showing the account, content and files. Uncertain writes are never retried automatically. Read any returned avatar agreement before confirming it. Accepted uploads or voice jobs are not completed deployments or voice generation; use the corresponding status query. Official avatar voices do not replace the stage's gentle voice.
 
@@ -28,13 +36,23 @@ This account is separate from the live-room browser session. **Post comments and
 
 The component is downloaded on demand from the official CDN, not redistributed in the installer. Credentials are stored unencrypted in the system user's private application data under `official-cli/auth`; do not share this folder. The vendor CLI may update itself and collect device information; see the [official guide](https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/douyin-open-cli-installation-guide.md). Only allowlisted operations can run. If a component change fails verification, Resource Center offers reinstalling the supported version.
 
+## AI Video
+
+Install **DSH 视频 Agent** in Resource Center, then open **抖音连接 → ai视频**. Create a project, add images, audio or text references, describe the result and generate. It reuses your saved cloud reply API and requires a model with tool calling. The agent finds and installs Skills as needed, writes HTML/CSS/JavaScript animation, and uses built-in tools to produce MP4 files rather than choosing a fixed workflow.
+
+The page shows execution records, rendering progress, errors and a video preview, with stop, revise and export controls. Runs have no application-imposed model-request count or total-duration cap and can be stopped manually. Cloud API charges and provider limits still apply. Each render supports 1–60 seconds up to 1080 × 1920 with an optional local soundtrack. For narration with the existing gentle voice, disconnect room monitoring, close the stage and wait for the voice worker to be idle.
+
+This version uses Skill instructions and assets, not their Python, npm or system scripts. Automatic beat analysis, source-video editing and external image/video generation services are not included. Check asset permissions before use. Outputs and publication drafts stay local; export the MP4 and choose it in Douyin CLI, where publishing still requires your confirmation.
+
+DSH has a separate Node 24 runtime; the application service's Node is unchanged. Apple Silicon Macs and Windows x64 are supported, with cancellable installation; Chrome or Edge must be installed. Projects persist in the application's `video-agent/projects` data directory, but interrupted runs never resume automatically. Skill sources, pinned revisions and hashes are stored in `video-agent/skills`; remove Skills in Resource Center. The agent receives no live-room credentials, CLI tokens or cloud API key. Requirements and project text sent to the model are subject to your provider's data policy.
+
 ## Autonomous topics
 
 **自主内容** is on by default for connected rooms with an audible stage. When the reply queue is empty, Big Fat Fish develops a short topic in several parts rather than waiting for a viewer. The default gap is 60 seconds after the previous utterance ends; change it between 10 and 180 seconds in Settings. These are pacing controls, not a platform safety threshold. Generated segments use your configured cloud API and its quota.
 
 Real gifts and chat take precedence over an unplayed topic segment; speech already playing finishes first. Short-term repeated chat is suppressed, and autonomous lines are checked against recent spoken content. The stage labels her own topics **【聊一聊】**, without inventing a viewer or message. The original gentle voice, actions and word-by-word captions are unchanged.
 
-Automatic topics pause while the room is disconnected, signing in or blocked, or while there is no audio-ready stage. A muted console preview does not start them. Generation or synthesis failures use delayed retries instead of a request loop. To try topics without Douyin, turn on **本机试播自主内容**; this session-only switch resets when connecting a room or restarting. Room context and topic progress are not kept between sessions.
+Automatic topics pause while the room is disconnected, signing in or blocked, or while there is no audio-ready stage. A muted console preview does not start them. Generation or synthesis failures use delayed retries instead of a request loop. To try topics without Douyin, open **直播设置 → 本机试播** and turn on **本机试播自主内容**; this session-only switch resets when connecting a room or restarting. Room context and topic progress are not kept between sessions.
 
 This feature needs no manual message selection or operator takeover to run. It does not start or end the actual Douyin broadcast, fabricate interactions, or guarantee protection from platform penalties.
 

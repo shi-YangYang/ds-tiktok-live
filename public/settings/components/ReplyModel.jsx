@@ -1,8 +1,8 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {App, AutoComplete, Button, Form, Input} from 'antd';
+import {App, AutoComplete, Button, Input} from 'antd';
 import {Cloud, KeyRound, List, Plug} from 'lucide-react';
 import {api} from '../services/api';
-import {Field, Panel, useValidation} from './shared';
+import {Field, Panel, SettingsForm, useValidation} from './shared';
 
 const endpoint = value=>value.trim().replace(/\/+$/,'');
 export function ReplyModel({live}) {
@@ -62,7 +62,7 @@ export function ReplyModel({live}) {
     });
   }
   return <Panel title="云端回复模型">
-    <Form layout="vertical" noValidate autoComplete="off" onFinish={()=>perform('save')}>
+    <SettingsForm noValidate autoComplete="off" onFinish={()=>perform('save')}>
       <Field label="API 地址" id="model-base">
         <Input id="model-base" ref={baseField} placeholder="https://api.deepseek.com" prefix={<Cloud/>} value={base} disabled={locked}
           autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={e=>{
@@ -88,11 +88,11 @@ export function ReplyModel({live}) {
           <Button id="fetch-models" icon={<List/>} disabled={locked} loading={busy==='model-list'} onClick={()=>perform('list')}>获取模型列表</Button>
         </div>
       </Field>
-      <div className="actions">
+      <Field label="模型设置"><div className="actions">
         <Button id="save-model" type="primary" htmlType="submit" disabled={locked} loading={busy==='model-save'}>保存设置</Button>
         <Button id="test-model" icon={<Plug/>} disabled={locked} loading={busy==='model-test'} onClick={()=>perform('test')}>测试连接</Button>
         {!saved&&!reading&&<Button type="link" onClick={read}>重新读取设置</Button>}
-      </div>
-    </Form>
+      </div></Field>
+    </SettingsForm>
   </Panel>;
 }
