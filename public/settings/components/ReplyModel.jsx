@@ -77,7 +77,7 @@ export function ReplyModel({live}) {
   }
   return <Panel title="云端回复模型">
     <SettingsForm noValidate autoComplete="off" onFinish={()=>perform('save')}>
-      <Field label="服务预设" id="model-preset" hint={provider?.interactive?'交互式订阅：用于智能体或视频制作，不用于自动直播和定时任务。':null}>
+      <Field label="服务预设" id="model-preset" hint="直播回复、智能体、视频制作和定时任务共用此配置。">
         <Select id="model-preset" aria-label="服务预设" value={provider?.id??'custom'} disabled={locked}
           options={[...providers.map(p=>({value:p.id,label:p.label})),{value:'custom',label:'自定义兼容 API'}]}
           onChange={value=>{changeBase(providers.find(p=>p.id===value)?.url??'');changeId('');}}/>

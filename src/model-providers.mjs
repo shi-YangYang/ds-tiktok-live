@@ -3,8 +3,8 @@ export const providers=[
   {id:'deepseek',label:'DeepSeek API',url:'https://api.deepseek.com'},
   {id:'openrouter',label:'OpenRouter',url:'https://openrouter.ai/api/v1'},
   {id:'aliyun',label:'阿里百炼 · 按量 API',url:'https://dashscope.aliyuncs.com/compatible-mode/v1'},
-  {id:'ali-token',label:'阿里百炼 · Token Plan',url:'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',interactive:true},
-  {id:'ali-coding',label:'阿里百炼 · Coding Plan',url:'https://coding.dashscope.aliyuncs.com/v1',interactive:true},
+  {id:'ali-token',label:'阿里百炼 · Token Plan',url:'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1'},
+  {id:'ali-coding',label:'阿里百炼 · Coding Plan',url:'https://coding.dashscope.aliyuncs.com/v1'},
   {id:'go',label:'OpenCode Go',url:'https://opencode.ai/inference/go/openai/v1'}
 ];
 export const goCatalogue='https://opencode.ai/inference/go/v1';

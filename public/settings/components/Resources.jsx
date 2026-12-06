@@ -80,7 +80,7 @@ export function Resources({live,active,go,official,video}){
     loading={inventoryBusy||live.busy==='resource-check'} onClick={()=>void live.run('resource-check',()=>Promise.all([refresh(),api.checkDevice()]))}>重新检查</Button>}>
     <VoiceResource live={live}/>
     <ComputeResources live={live}/>
-    <OfficialCliResource official={official} go={go}/>
+    <OfficialCliResource official={official}/>
     {video&&<VideoResource video={video}/>}
     <ResourceSection id="reply-resource-heading" title="云端回复模型"
       status={<Status text={model} tone={brain?.phase==='ready'?'success':'default'}/>}

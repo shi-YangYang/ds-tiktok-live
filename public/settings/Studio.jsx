@@ -49,6 +49,8 @@ function useMatch(query){
 }
 function Studio(){
   const live=useLiveSettings(), [tab,setTab]=useState('room');
+  const readinessText=live.ready?'已准备':'准备中';
+  const readinessStatus=live.ready?'success':'loading';
   const [visited,setVisited]=useState(['room']),[openGroups,setOpenGroups]=useState(['live']),[mobileGroups,setMobileGroups]=useState([]);
   const go=useCallback(key=>{
     setTab(key);setVisited(pages=>pages.includes(key)?pages:[...pages,key]);
@@ -87,9 +89,9 @@ function Studio(){
       <div className="identity"><img src="/assets/feiyu-mark.png" alt="大肥鱼娘" width="48" height="48" draggable="false"/>
         <div className="brand">
           <h1>ds-live</h1>
-          <button className="readiness-link" type="button" aria-label={(live.ready?'已准备':'准备中')+'，查看资源中心'} title="查看资源中心" onClick={()=>go('resources')}>
+          <button className="readiness-link" type="button" aria-label={readinessText+'，查看资源中心'} title="查看资源中心" onClick={()=>go('resources')}>
             <AnimatedBadge size="sm" id="readiness" role="status" aria-live="polite"
-              aria-label={'直播准备状态：'+(live.ready?'已准备':'准备中')} status={live.ready?'success':'loading'}>{live.ready?'已准备':'准备中'}</AnimatedBadge>
+              aria-label={'直播准备状态：'+readinessText} status={readinessStatus}>{readinessText}</AnimatedBadge>
           </button>
         </div>
       </div>

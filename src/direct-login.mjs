@@ -150,7 +150,7 @@ export function makeDirectLogin(runtime, {
       // must use exactly the same app profile as the later background monitor.
       job.profile=profileFor?profileFor(runtime):legacyProfile;
       const legacy=resolve(job.profile)===resolve(legacyProfile);
-      if(!legacy && resolve(job.profile)!==resolve(runtime,'room-profile'))throw stop(badPath);
+      if(!legacy && !['room-profile','creator-browser'].some(name=>resolve(job.profile)===resolve(runtime,name)))throw stop(badPath);
       const previouslyConfirmed=legacy && read();
       if(legacy && !stat(dir)){mkdirSync(dir,{mode:0o700});mark(false);}
       const existing=stat(job.profile);

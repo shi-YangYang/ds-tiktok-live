@@ -29,6 +29,7 @@ export function officialCliHttp(cli){
           'account/check':()=>cli.accountStatus(data.verify===true),
           'login/begin':()=>cli.login(false,data.force===true),'login/check':()=>cli.login(true),'login/cancel':()=>cli.cancelLogin().then(()=>({ok:true})),
           logout:()=>cli.logout(),prepare:()=>cli.prepare(data),confirm:()=>cli.confirm(data.id),
+          'creator/login':()=>cli.creatorLogin(),'creator/check':()=>cli.creatorCheck(),'creator/close':()=>cli.creatorClose(),
           'files/remove':()=>cli.removeFile(data.id)
         };
         if(!Object.hasOwn(actions,suffix))json({error:'接口不存在。'},404);else json(await actions[suffix]());

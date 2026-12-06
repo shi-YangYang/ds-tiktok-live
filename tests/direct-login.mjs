@@ -9,6 +9,7 @@ import {EventEmitter} from 'node:events';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {makeDirectLogin} from '../src/direct-login.mjs';
 import {localSessionState} from '../src/direct-session-state.mjs';
+import {monitorProfile} from '../src/monitor-profile.mjs';
 
 const root=await mkdtemp(join(tmpdir(),'ds-official-account-')),profile=join(root,'direct-official-browser','profile');
 const dir=join(profile,'Default','Network'),file=join(dir,'Cookies'),account='https://www.douyin.com/aweme/v1/web/user/profile/self/';
@@ -139,6 +140,11 @@ try{
     assert.equal(notices.at(-1).phase,'login_ready');assert.match(notices.at(-1).detail,/后台监控/);
     assert.equal(resolutions,2,'one stable profile selection per acquisition');
     await assert.rejects(shared.forget(),/共用/);await access(expectedProfile);
+    // Migration retains the previously signed-in creator profile in place.
+    expectedProfile=join(root,'creator-browser');await mkdir(expectedProfile);
+    assert.equal(monitorProfile(root),expectedProfile);
+    const migrated=await shared.acquire();assert(migrated);await migrated.close();
+    assert.equal(contexts.at(-1).headless,true);await assert.rejects(shared.forget(),/共用/);
   }finally{await shared.cancel();}
   console.log('PASS: official JSON is required; visible recheck without a local marker; authenticated headless lease; shared profile reuse + interactive recovery; guest vs unknown; denial, timeout and cancellation; metadata-only fixture; no live room.');
 }finally{db?.close();await mgr.cancel();await rm(root,{recursive:true,force:true});}

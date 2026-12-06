@@ -28,12 +28,14 @@ import { makeCommentReplies } from './src/comment-replies.mjs';
 import { makeAutonomy } from './src/autonomy.mjs';
 import { resourceInventory } from './src/resources.mjs';
 import {makeDirectLogin} from './src/direct-login.mjs';
-import {monitorProfile} from './src/monitor-profile.mjs';
+import {sharedBrowserFor} from './src/shared-browser.mjs';
+import {makeCreatorWeb} from './src/creator-web.mjs';
 import { makeSourceVoiceInstall } from './src/source-voice-install.mjs';
 import { makeGentleVoice,voiceEnvReady } from './src/voice.mjs';
 const base=fileURLToPath(new URL('./',import.meta.url));
 const runtime=resolve(process.env.FISH_RUNTIME||join(base,'.runtime'));await mkdir(runtime,{recursive:true});
-const official=makeOfficialCli({runtime}),officialHttp=officialCliHttp(official);
+const douyinBrowser=sharedBrowserFor(runtime);
+const official=makeOfficialCli({runtime,creator:makeCreatorWeb({runtime,session:douyinBrowser})}),officialHttp=officialCliHttp(official);
 const desktop=process.env.FISH_DESKTOP==='1',listenPort=Number(process.env.FISH_PORT||17871);
 let port,origin;
 const savedRoom=join(runtime,'remembered-room.json');
@@ -127,13 +129,16 @@ function state(){
     autonomy:autonomyState(),commentReplies:commentReplies?.state??{enabled:false,phase:'disabled',pending:0,sent:0,failed:0,detail:''},counts:{...counts,accepted:queue.accepted,skipped:queue.skipped,repeated:queue.repeated},pending:waiting.length,waiting,working,turn:active,last,problem};
 }
 function broadcast(){if(!listeners.size)return;const evt='data: '+JSON.stringify(state())+'\n\n';for(const r of listeners)r.write(evt);}
-// A single DOM reader owns the browser and serializes profile handoff between modes.
+// Room and creator lease separate pages in one app-owned Douyin browser.
 const room=makeRoom(runtime,()=>{
   if(['error','closed'].includes(room.state.phase))gifts.clear();
   commentReplies?.syncRoom();
   if(!programSourceReady())cancelUnplayedProgram(true);
   broadcast();
-},enqueue,receiveGift,{backgroundLogin:makeDirectLogin(runtime,{profileFor:monitorProfile})});
+},enqueue,receiveGift,{
+  launch:options=>douyinBrowser.acquire('room',options),
+  backgroundLogin:makeDirectLogin(runtime,{profileFor:()=>douyinBrowser.profile,launch:(_profile,options)=>douyinBrowser.acquire('room',options)})
+});
 async function agentModel(){
   const config=JSON.parse(await readFile(join(runtime,'model-settings.json'),'utf8').catch(()=>'{"model":""}'));
   return {model:config.model,baseUrl:config.baseUrl,apiKey:config.apiKey,reasoningEffort:config.reasoningEffort??'default',reasoningCaps:config.reasoningCaps};
@@ -433,7 +438,7 @@ const heartbeat=setInterval(()=>{
 process.once('exit',()=>context?.close());
 async function shutdown(){
   if(shuttingDown)return;shuttingDown=true;epoch++;commentReplies.close();cancelUnplayedProgram();autonomy.reset();audioClients.clear();gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();await downloader?.stop().catch(()=>{});
-  await studioManagement.close();await studioAgent.close();await video.close();stages.clear();shiftState();shift.save();deskStory.save();voice.close();await official.close();await room.disconnect().catch(()=>{});process.exit(0);
+  await studioManagement.close();await studioAgent.close();await video.close();stages.clear();shiftState();shift.save();deskStory.save();voice.close();await official.close();await room.disconnect().catch(()=>{});await douyinBrowser.close();process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
 if(desktop){

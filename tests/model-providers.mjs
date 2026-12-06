@@ -108,7 +108,7 @@ test('all Go paths carry client and stable session headers; aliases normalize an
   t.diagnostic('All Go paths: 3 headers; live/repair stable; independent automation IDs; aliases normalized; no non-Go attribution.');
 });
 
-test('connection checks generate for every provider; interactive live guards remain',async t=>{
+test('all provider presets share one global config for connection checks, live replies and scheduled generation',async t=>{
   const root=await mkdtemp(join(tmpdir(),'ds-live-go-guard-'));t.after(()=>rm(root,{recursive:true,force:true}));
   const calls=[];let response=()=>mediaReply('fixture-model','OK');
   t.mock.method(globalThis,'fetch',async(url,init)=>{calls.push({url,init});return response();});
@@ -125,9 +125,16 @@ test('connection checks generate for every provider; interactive live guards rem
     assert.equal(payload.max_tokens,undefined,'thinking must not consume a 16-token probe budget');
     assert.match(brain.state.label,/已连接/);
     await brain.test({});assert.equal(calls.length,before+2,'never reuse previous success instead of requesting');
-    if(provider.interactive){
-      await assert.rejects(()=>brain.answer(viewer));await assert.rejects(()=>automatedPrompt(config,'回答一下',AbortSignal.timeout(1000)));
-      assert.equal(calls.length,before+2,'manual testing does not unlock unattended generation');
+    assert.equal(brain.state.phase,'ready','a verified global model is ready regardless of preset');
+    assert.equal(makeConfiguredBrain(join(root,provider.id+'.json')).state.phase,'ready','saved verification survives reopening');
+    response=()=>mediaReply(config.model);
+    assert.equal(await brain.answer(viewer),'本鱼去听雨啦。');
+    assert.equal(await automatedPrompt(config,'回答一下',AbortSignal.timeout(1000)),'本鱼去听雨啦。');
+    assert.equal(calls.length,before+4,'live and scheduled generation both reach the saved provider');
+    for(const {url,init} of calls.slice(-2)){
+      const data=JSON.parse(init.body);assert.equal(url,provider.url+'/chat/completions');assert.equal(data.model,config.model);
+      assert.equal(data.reasoning?.effort??data.reasoning_effort,'high');
+      assert.equal(new Headers(init.headers).get('authorization'),'Bearer '+config.apiKey);
     }
     for(const invalid of [()=>mediaReply(config.model,'  '),()=>Response.json({choices:[{message:{content:'O'},finish_reason:'length'}]}),()=>Response.json({choices:[{message:{content:'OK',tool_calls:[{}]},finish_reason:'tool_calls'}]}),()=>new Response('',{status:401})]){
       response=invalid;const count=calls.length;

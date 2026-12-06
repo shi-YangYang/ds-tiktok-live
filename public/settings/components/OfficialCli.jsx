@@ -11,15 +11,13 @@ const accept={video:'.mp4,.mov,.webm',image:'.jpg,.jpeg,.png,.webp',audio:'.m4a,
 const MiB=1024*1024,limits={video:300*MiB,image:300*MiB,audio:8*MiB,zip:20*MiB,text:MiB};
 const mb=n=>(n/MiB).toFixed(1)+' MB';
 const ignore=promise=>promise?.catch(()=>{});
-export function OfficialCliResource({official,go}){
+export function OfficialCliResource({official}){
   const r=official.state?.resource,downloading=r?.phase==='downloading',ready=r?.phase==='ready';
   return <ResourceSection id="official-resource-title" title="抖音cli"
     status={<Tag className="resource-status" color={ready?'success':downloading?'processing':'default'}>{ready?'已安装 '+r.version:downloading?'下载中':'未安装'}</Tag>}
-    summary="作品、评论与 AI 分身所需组件"
     actions={<>
       <Button icon={<Download/>} disabled={!!official.busy||r?.supported===false||downloading} onClick={()=>ignore(official.run('install'))}>{ready?'重新安装':'下载组件'}</Button>
       {downloading&&<Button onClick={()=>ignore(officialRequest('cancel',{}).then(official.refresh))}>取消下载</Button>}
-      {ready&&<Button type="link" onClick={()=>go('official')}>打开抖音cli</Button>}
     </>}>
     {downloading&&<div className="resource-progress"><Progress percent={r.total?Math.min(99,Math.round(r.received/r.total*100)):undefined} status="active" showInfo={!!r.total}/><span>{mb(r.received)}{r.total?' / '+mb(r.total):' · 正在接收'}</span></div>}
     {r?.error&&<p className="resource-error" role="alert">{r.error}</p>}
@@ -75,13 +73,39 @@ function FileField({field,value,onChange,onUploading}){
     <Button id={'official-param-'+field.name} icon={<UploadIcon/>}>选择{field.fileType==='text'?'文字文件':'文件'}</Button>
   </Upload>;
 }
+function CreatorAccount({official}){
+  const {modal}=App.useApp();
+  const s=official.state?.creator, account=s?.account;
+  function openManual(){
+    if(s?.uploadOpen&&s?.browserMode==='headless'){
+      modal.confirm({title:'结束后台编辑页并打开窗口？',content:'切换到可见窗口需要重启会话，未保存的上传编辑页会关闭。原文件和登录资料保留，不会自动发布或重新上传。若后台监控正在使用浏览器，请先断开。',okText:'结束并打开',cancelText:'保留后台编辑页',onOk:async()=>{
+        const closed=await official.run('creator/close');
+        if(closed?.phase==='closed')await official.run('creator/login');
+      }});
+    }else ignore(official.run('creator/login'));
+  }
+  const labels={closed:'未连接',login:'等待扫码',login_required:'未登录',verified:'账号已核验',verification_required:'需要安全验证',error:'待检查'};
+  return <section className="official-account">
+    <div className="official-account-row"><div><strong>抖音网页会话</strong><Tag color={s?.phase==='verified'?'success':'default'}>{labels[s?.phase]||'未连接'}</Tag>{account&&<span>{account.nickname} · {account.uid}</span>}</div>
+      <Space wrap>{s?.browserMode&&<Tag>{s.browserMode==='headless'?'后台运行':'可见窗口'}</Tag>}<Button onClick={openManual} disabled={!!official.busy}>打开登录／验证窗口</Button>
+      <Button onClick={()=>ignore(official.run('creator/check'))} disabled={!!official.busy}>检查网页账号</Button>
+      <Button onClick={()=>ignore(official.run('creator/close'))} disabled={!!official.busy||s?.phase==='closed'}>结束网页会话</Button></Space>
+    </div>
+    <p className="resource-hint">上传、作品和评论操作默认在后台执行，不自动弹窗。需要扫码或安全验证时，请手动打开窗口；关闭可见会话后，下次恢复后台运行。与直播间共用网页登录，CLI 授权仍独立。</p>
+    {s?.uploadOpen&&<Alert type="info" title="上传编辑页已保留，尚未发布。结束会话会关闭未保存的编辑页。"/>}
+    {s?.detail&&<p role="status">{s.detail}</p>}
+  </section>;
+}
 function Results({result}){
   if(!result)return null;
   const links=[],lists=[];
   function walk(v,key='',depth=0){if(depth>8||links.length>25)return;if(Array.isArray(v)){if(v.length&&v.every(x=>x&&typeof x==='object'))lists.push(v);v.slice(0,30).forEach(x=>walk(x,key,depth+1));}else if(v&&typeof v==='object')Object.entries(v).forEach(([k,x])=>walk(x,k,depth+1));else if(typeof v==='string'&&officialLink(v)&&!links.some(l=>l.url===v))links.push({key,url:v});}
   walk(result.data);if(result.error)walk(result.error);
   const list=lists[0],keys=list?[...new Set(list.slice(0,20).flatMap(x=>Object.keys(x).filter(k=>typeof x[k]!=='object')))].slice(0,7):[];
-  return <section className="official-result" aria-live="polite"><div className="resource-heading"><h3>操作结果</h3><Tag color={result.ok?'success':'error'}>{result.ok?'官方接口已返回':'操作未完成'}</Tag></div>
+  return <section className="official-result" aria-live="polite"><div className="resource-heading"><h3>操作结果</h3><Tag color={result.ok?'success':'error'}>{result.ok?'已取得回执':'操作未完成'}</Tag></div>
+    {result.source&&<p className="resource-hint">本次通道：{result.source==='creator-web'?'创作者网页（CLI 明确失败后启用）':'官方 CLI'}</p>}
+    {result.fallbackBlocked&&<Alert type="warning" title={result.fallbackBlocked}/>}
+    {result.data?.uploaded&&result.data?.published===false&&<Alert type="info" title="已上传，未发布" description={result.data.note}/>}
     {!result.ok&&<Alert type="error" showIcon title={result.error?.message||result.message||'官方接口未确认成功，请查看返回详情。'}/>}
     {result.command?.includes('publish start')&&result.ok&&<p className="resource-hint">已受理不代表部署完成，请使用「部署进度」查询。</p>}
     {['comment create','comment reply','avatar comment create','video publish'].includes(result.command)&&result.ok&&<p className="resource-hint">提交成功不代表已通过审核或公开可见。</p>}
@@ -105,12 +129,16 @@ export function OfficialCli({official,go,active}){
   return <Panel title="抖音cli" action={<Tag>官方 CLI {official.catalog?.version||'1.0.8'}</Tag>}>
     {!ready&&<Alert type="info" showIcon title="先安装抖音cli组件" action={<Button size="small" onClick={()=>go('resources')}>资源中心</Button>}/>}
     <Account official={official}/>
+    <CreatorAccount official={official}/>
     <SettingsForm component="div" className="official-selectors">
       <Field label="功能分类" id="official-group"><Select id="official-group" value={group} options={groups.map(value=>({value,label:value}))}
         onChange={g=>{setGroup(g);setId(commands.find(c=>c.group===g).id);}}/></Field>
       <Field label="操作" id="official-command"><Select id="official-command" value={id} options={commands.filter(c=>c.group===group).map(c=>({value:c.id,label:c.label}))} onChange={setId}/></Field>
     </SettingsForm>
     {selected&&<>
+      {['video upload','video list','video get','comment list','comment reply-list','comment reply'].includes(id)&&
+        <Alert type="info" title={id==='video upload'?'先 CLI 上传，失败后网页上传；不会发布作品':'先官方 CLI，明确失败后使用网页备用通道'}
+          description={id==='comment reply'?'只支持回复本人作品中已查到的一级评论，请从评论结果复制作品 ID 与评论 ID。':'网页通道只查询当前网页账号的作品；查询成功但列表为空时，不切换通道。'}/>}
       {group==='AI 分身'&&<p className="resource-hint">管理抖音端的分身，不会修改直播舞台的大肥鱼人设或温柔声线。</p>}
       {id==='history live'&&<p className="resource-hint">这是直播观看历史，不是实时弹幕。</p>}
       <SettingsForm className="official-form" disabled={!ready||!!official.busy} requiredMark={false}>

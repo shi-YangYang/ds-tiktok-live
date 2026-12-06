@@ -63,13 +63,8 @@ async function request(c,path,payload,ms,parentSignal,sessionId){
     throw new ApiError(signal.aborted?'模型请求超时，请重试':'连接模型服务失败，请检查网络和基础地址');
   }
 }
-function requireGeneralApi(config){
-  if(providerFor(config.baseUrl)?.interactive)throw Error('当前订阅供交互式智能体使用。直播回复和定时任务请使用按量 API。');
-}
 async function chat(c,messages,test=false,signal,repair=false,sessionId){
   const payload={model:c.model,messages,stream:false,max_tokens:test?16:repair?512:192};
-  // A user-clicked connection check is an interactive request, including plans.
-  if(!test)requireGeneralApi(c);
   writeEffort(payload,c.reasoningEffort,c.baseUrl);
   // Thinking tokens share the completion budget. A 16-token probe or 192-token
   // reply cap can leave no printable answer even on a healthy endpoint.
@@ -121,9 +116,9 @@ export function makeConfiguredBrain(file){
     resetSession(){sessionId=randomUUID();},
     get state(){
       const configured=!!saved.model;
-      const phase=!configured?'unconfigured':active?.error?'error':providerFor(saved.baseUrl)?.interactive?'interactive':active?.ok?'ready':'configured';
+      const phase=!configured?'unconfigured':active?.error?'error':active?.ok?'ready':'configured';
       return {mode:'api',provider:'api',configured,phase,error:active?.error||'',
-        label:{interactive:(active?.ok?'交互式订阅已连接':'交互式订阅待验证')+'（不能用于直播回复）',unconfigured:'未配置云端 API',configured:'云端 API 待验证',ready:'云端 API 已连接',error:'云端 API 请求失败'}[phase]};
+        label:{unconfigured:'未配置云端 API',configured:'云端 API 待验证',ready:'云端 API 已连接',error:'云端 API 请求失败'}[phase]};
     },
     save(data){
       const c=draft(data,saved,'save');
@@ -183,7 +178,6 @@ export function makeConfiguredBrain(file){
 // shell, workspace, or live-account methods are exposed to this call.
 export async function automatedPrompt(config,prompt,signal){
   if(!config?.model||!config.baseUrl)throw Error('请先配置回复模型。');
-  requireGeneralApi(config);
   const payload={model:config.model,stream:false,messages:[{role:'user',content:prompt}]};
   writeEffort(payload,config.reasoningEffort,config.baseUrl);
   const data=await request(config,'chat/completions',payload,90000,signal,randomUUID());
