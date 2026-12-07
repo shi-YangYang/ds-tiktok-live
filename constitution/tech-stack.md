@@ -84,4 +84,4 @@ ds-live 由 Node.js 本机服务、React 设置页和 Tauri 桌面壳组成。�
 | `npm run desktop:build:mac` | Apple 芯片 DMG |
 | `npm run desktop:build:all` | 在 Apple 芯片 Mac 上依次构建两种包 |
 
-没有通用 `test`、`lint` 或 `typecheck` npm 脚本。按改动选择已有检查，安装与使用见双语 README。
+`npm run check:ci` 检查 JS/Python 语法和服务导入，`npm run test:ci` 运行显式列出的离线回归。项目没有独立 ESLint 或 TypeScript 类型检查配置；设置页由 esbuild 检查并构建，Rust 由 Cargo 检查类型、测试和构建。CI 在 macOS、Windows 上运行，不调用真实账号、云端模型或生产发布；本地仍按改动选择定向检查。

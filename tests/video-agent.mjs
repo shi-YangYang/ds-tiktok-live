@@ -121,10 +121,11 @@ test('video SSE forwards live deltas without token fields and blocks split crede
     const pending=fetch(bridge.url+'/model/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+bridge.token,'Content-Type':'application/json'},body:JSON.stringify({stream:true,messages:[],max_tokens:8192,max_completion_tokens:8192,max_output_tokens:8192})});
     while(!source)await new Promise(ok=>setTimeout(ok,5));
     const first=Buffer.from(frame({reasoning_content:'正在生成雪景。'}));source.enqueue(first.subarray(0,first.length-3));source.enqueue(first.subarray(first.length-3));
-    const response=await pending,reader=response.body.getReader();let text=Buffer.from((await reader.read()).value).toString();assert.match(text,/正在生成雪景/);
+    const response=await pending,reader=response.body.getReader(),decoder=new TextDecoder();let text=decoder.decode((await reader.read()).value,{stream:true});assert.match(text,/正在生成雪景/);
     assert.equal(captured.stream,true);for(const field of ['max_tokens','max_completion_tokens','max_output_tokens'])assert.equal(captured[field],undefined);
     source.enqueue(Buffer.from(frame({content:'雪'.repeat(9000)})));source.enqueue(Buffer.from(frame({content:'SECRET_'})));source.enqueue(Buffer.from(frame({content:'CANARY'})));source.close();
-    for(;;){const {value,done}=await reader.read();if(done)break;text+=Buffer.from(value).toString();}
+    for(;;){const {value,done}=await reader.read();if(done)break;text+=decoder.decode(value,{stream:true});}
+    text+=decoder.decode();
     const events=text.split('\n').filter(x=>x.startsWith('data: {')).map(x=>JSON.parse(x.slice(6))),content=events.map(x=>x.choices?.[0]?.delta?.content||'').join('');
     assert.equal(content,'雪'.repeat(9000));assert.ok(events.some(x=>x.error?.message?.includes('敏感字段')));assert.ok(!text.includes('SECRET_'));
   }finally{await bridge.close();}

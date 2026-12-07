@@ -129,6 +129,8 @@ npm run desktop:build:windows # Windows x64 安装包
 
 安装包与 SHA256 文件写入 `dist/`。Apple 芯片 Mac 可用 `npm run desktop:build:all` 构建两种安装包；Windows 交叉构建另需 `cargo-xwin`、LLVM、NSIS 和 Rust 的 `x86_64-pc-windows-msvc` target。安装包不包含模型、账号资料和开发缓存。
 
+GitHub Actions 仅在创建 PR 时运行一轮 macOS、Windows CI；后续 push、PR 更新、重新打开或合并不再触发，也未配置手动触发。流水线包括：锁文件安装依赖、固定工具版本、`npm run check:ci`、离线回归 `npm run test:ci`、设置页构建及 Rust 检查／测试／构建。本地运行 CI 测试前，先执行 `node node_modules/playwright-core/cli.js install chromium` 安装夹具浏览器。依赖 DSH／媒体引擎或真实服务的测试仍手动执行，不使用真实账号、付费模型，不签名、不部署。
+
 ## 致谢
 
 - [yanzwzz 的工位鲸鱼娘](https://github.com/yanzwzz/dsh-whale-girl-pet/tree/53e9ab8e2c779f4c0feb902cfa940c098c83d228)：角色素材，见随附的[署名](public/assets/work-whale/CREDITS.txt)与[素材许可](public/assets/work-whale/LICENSE.txt)。高清姿势图使用 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) 处理。

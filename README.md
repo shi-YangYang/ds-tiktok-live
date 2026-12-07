@@ -129,6 +129,8 @@ npm run desktop:build:windows # Windows x64 installer
 
 Installers and SHA256 files are written to `dist/`. `npm run desktop:build:all` builds both packages on Apple Silicon; Windows cross-builds also need `cargo-xwin`, LLVM, NSIS and the `x86_64-pc-windows-msvc` Rust target. Models, account profiles and development caches are excluded.
 
+GitHub Actions runs CI on macOS and Windows only when a PR is first opened. Pushes, PR updates, reopening and merging do not trigger another run; workflow dispatch is not enabled. It uses locked dependencies and pinned tools, runs `npm run check:ci`, offline fixture tests (`npm run test:ci`), the settings build, and Rust checks/tests/build. Install fixture Chromium with `node node_modules/playwright-core/cli.js install chromium` before running the CI tests locally. SDK/media-engine and real-service tests remain manual; no real accounts, paid models, signing or deployment are used.
+
 ## Thanks
 
 - [yanzwzz's desk whale girl](https://github.com/yanzwzz/dsh-whale-girl-pet/tree/53e9ab8e2c779f4c0feb902cfa940c098c83d228): character assets; see the bundled [credits](public/assets/work-whale/CREDITS.txt) and [asset license](public/assets/work-whale/LICENSE.txt). [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) was used to prepare HD poses.

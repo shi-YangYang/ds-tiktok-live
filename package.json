@@ -19,7 +19,9 @@
     "desktop:build": "node scripts/desktop-build.mjs",
     "desktop:build:windows": "node scripts/desktop-build.mjs",
     "desktop:build:mac": "node scripts/desktop-build.mjs --mac",
-    "desktop:build:all": "node scripts/desktop-build.mjs --all"
+    "desktop:build:all": "node scripts/desktop-build.mjs --all",
+    "check:ci": "node scripts/ci.mjs check",
+    "test:ci": "node scripts/ci.mjs test"
   },
   "engines": {
     "node": ">=22.17"
