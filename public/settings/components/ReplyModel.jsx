@@ -77,7 +77,7 @@ export function ReplyModel({live}) {
   }
   return <Panel title="云端回复模型">
     <SettingsForm noValidate autoComplete="off" onFinish={()=>perform('save')}>
-      <Field label="服务预设" id="model-preset" hint="直播回复、智能体、视频制作和定时任务共用此配置。">
+      <Field label="服务预设" id="model-preset">
         <Select id="model-preset" aria-label="服务预设" value={provider?.id??'custom'} disabled={locked}
           options={[...providers.map(p=>({value:p.id,label:p.label})),{value:'custom',label:'自定义兼容 API'}]}
           onChange={value=>{changeBase(providers.find(p=>p.id===value)?.url??'');changeId('');}}/>
@@ -105,7 +105,7 @@ export function ReplyModel({live}) {
           <Button id="fetch-models" icon={<List/>} disabled={locked} loading={busy==='model-list'} onClick={()=>perform('list')}>获取模型列表</Button>
         </div>
       </Field>
-      <Field label="全局思考强度" id="model-effort" hint={known?.source||'智能体聊天单独设置，其余模型任务共用。'}>
+      <Field label="全局思考强度" id="model-effort">
         <div className="field-row">
           <Select id="model-effort" aria-label="全局思考强度" className="grow" disabled={locked||!id.trim()} value={effort}
             options={selectable.map(value=>({value,label:effortLabels[value]}))} onChange={setEffort}/>

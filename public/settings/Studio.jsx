@@ -74,7 +74,7 @@ function Studio(){
     {key:'autonomy',label:'自主内容',icon:<Sparkles/>,children:<Autonomy live={live}/>},
     {key:'trial',label:'本机试播',icon:<FlaskConical/>,children:<Trial live={live} go={go}/>},
     {key:'model',label:'回复模型',icon:<Cloud/>,children:<ReplyModel live={live}/>},
-    {key:'official',label:'抖音cli',icon:<PanelsTopLeft/>,children:<OfficialCli official={official} go={go} active={tab==='official'}/>},
+    {key:'official',label:'自动化设置',icon:<PanelsTopLeft/>,children:<OfficialCli official={official} go={go} active={tab==='official'}/>},
     {key:'video',label:'ai视频',icon:<Clapperboard/>,children:<AiVideo video={video} go={go}/>},
     {key:'agent',label:'智能体',icon:<MessagesSquare/>,children:<AgentWorkspace agent={agent} go={go} modelLabel={modelConfig?.model} modelConfig={modelConfig}/>},
     {key:'resources',label:'资源中心',icon:<Layers/>,

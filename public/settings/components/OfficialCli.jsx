@@ -1,7 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {App,Alert,Button,Checkbox,Collapse,Input,Modal,Progress,Select,Space,Switch,Table,Tag,Typography,Upload} from 'antd';
 import {Download,ExternalLink,LogOut,QrCode,RefreshCw,Upload as UploadIcon,X} from 'lucide-react';
-import {Panel,Field,SettingsForm} from './shared';
+import {Panel,Field,HelpLabel,SettingsForm} from './shared';
+import {CommentWatch} from './CommentWatch';
 import {OfficialSchema} from './OfficialSchema';
 import {ResourceSection} from './ResourceSection';
 import {officialHeaders,officialRequest,uploadOfficial,officialLink,openOfficialLink} from '../services/official';
@@ -86,14 +87,14 @@ function CreatorAccount({official}){
   }
   const labels={closed:'未连接',login:'等待扫码',login_required:'未登录',verified:'账号已核验',verification_required:'需要安全验证',error:'待检查'};
   return <section className="official-account">
-    <div className="official-account-row"><strong>抖音网页会话</strong>
+    <div className="official-account-row"><div className="official-account-label"><strong><HelpLabel help="上传、作品和评论默认在后台执行。需要扫码或安全验证时会自动打开窗口；完成后点击「检查登录／验证」。">抖音网页会话</HelpLabel></strong>
+      {s?.phase!=='verified'&&<Tag>{labels[s?.phase]||'未连接'}</Tag>}</div>
       <Space wrap><Button onClick={openManual} disabled={!!official.busy}>打开登录／验证窗口</Button>
       <Button onClick={()=>ignore(official.run('creator/check').then(r=>{if(r?.phase==='verified')message.success('网页登录与验证已完成。');}))} loading={official.busy==='creator/check'} disabled={!!official.busy}>检查登录／验证</Button>
       <Button onClick={()=>ignore(official.run('creator/close'))} disabled={!!official.busy||s?.phase==='closed'}>结束网页会话</Button></Space>
     </div>
-    <div className="official-web-identity"><Tag color={s?.phase==='verified'?'success':'default'}>{labels[s?.phase]||'未连接'}</Tag>{account?.nickname}</div>
-    <p className="resource-hint">上传、作品和评论默认在后台执行。需要扫码或安全验证时会自动打开窗口；完成后点击「检查登录／验证」。</p>
-    {s?.uploadOpen&&<Alert type="info" title="上传编辑页已保留，尚未发布。结束会话会关闭未保存的编辑页。"/>}
+    {s?.phase==='verified'&&<div className="official-web-identity"><Tag color="success">账号已核验</Tag>{account?.nickname}</div>}
+    {s?.uploadOpen&&<Alert type="warning" title="上传编辑页已保留，请先核对发布结果；不要重复上传。结束会话会关闭未保存的编辑页。"/>}
     {s?.detail&&<p role="status">{s.detail}</p>}
   </section>;
 }
@@ -107,6 +108,7 @@ function Results({result}){
     {result.source&&<p className="resource-hint">本次通道：{result.source==='creator-web'?'创作者网页（CLI 明确失败后启用）':'官方 CLI'}</p>}
     {result.fallbackBlocked&&<Alert type="warning" title={result.fallbackBlocked}/>}
     {result.data?.uploaded&&result.data?.published===false&&<Alert type="info" title="已上传，未发布" description={result.data.note}/>}
+    {result.data?.published&&result.data?.visibility==='public'&&<Alert type="success" title="已提交公开发布" description={result.data.note}/>}
     {!result.ok&&<Alert type="error" showIcon title={result.error?.message||result.message||'官方接口未确认成功，请查看返回详情。'}/>}
     {result.command?.includes('publish start')&&result.ok&&<p className="resource-hint">已受理不代表部署完成，请使用「部署进度」查询。</p>}
     {['comment create','comment reply','avatar comment create','video publish'].includes(result.command)&&result.ok&&<p className="resource-hint">提交成功不代表已通过审核或公开可见。</p>}
@@ -117,6 +119,7 @@ function Results({result}){
 }
 export function OfficialCli({official,go,active}){
   const {message}=App.useApp(),[group,setGroup]=useState('作品'),[id,setId]=useState('video list'),[fields,setFields]=useState({}),[rawMode,setRawMode]=useState(false),[raw,setRaw]=useState('{}'),[confirmation,setConfirmation]=useState(null),[result,setResult]=useState(null),[uploading,setUploading]=useState(false);
+  const submitLock=useRef(false);
   const commands=official.catalog?.commands||[],selected=commands.find(c=>c.id===id),groups=[...new Set(commands.map(c=>c.group))],ready=official.state?.resource?.phase==='ready';
   useEffect(()=>{
     const defaults=Object.fromEntries((selected?.fields||[]).filter(f=>f.default!==undefined).map(f=>[f.name,f.default]));setFields(defaults);setRawMode(false);setRaw('{}');setConfirmation(null);setResult(null);
@@ -124,7 +127,12 @@ export function OfficialCli({official,go,active}){
   useEffect(()=>{if(active&&ready&&official.state?.account?.phase==='unknown')ignore(official.run('account/check'));},[active,ready]);
   const change=(name,value)=>{setFields(v=>({...v,[name]:value}));setConfirmation(null);};
   async function execute(){
-    try{const r=await official.run('prepare',rawMode?{command:id,raw}:{command:id,fields});if(r?.confirmation)setConfirmation(r.confirmation);else if(r)setResult(r);}catch{}
+    if(submitLock.current)return;submitLock.current=true;
+    try{
+      let r=await official.run('prepare',rawMode?{command:id,raw}:{command:id,fields});
+      if(id==='video upload'&&r?.confirmation)r=await official.run('confirm',{id:r.confirmation.id});
+      if(r?.confirmation)setConfirmation(r.confirmation);else if(r)setResult(r);
+    }catch{}finally{submitLock.current=false;}
   }
   async function confirm(){const c=confirmation;setConfirmation(null);try{const r=await official.run('confirm',{id:c.id});if(r)setResult(r);}catch{}}
   const alternative=f=>(['comment create','comment reply'].includes(id)&&['text','text-file'].includes(f.name))||(id==='video publish'&&['file','video-id'].includes(f.name));
@@ -139,10 +147,11 @@ export function OfficialCli({official,go,active}){
             f.multiline||f.type==='json'?<Input.TextArea id={'official-param-'+f.name} aria-label={f.label} value={fields[f.name]||''} onChange={e=>change(f.name,e.target.value)} rows={f.type==='json'?3:2} maxLength={65536}/>:
             <Input id={'official-param-'+f.name} aria-label={f.label} value={fields[f.name]??''} inputMode={f.type==='integer'?'numeric':'text'} onChange={e=>change(f.name,e.target.value)} maxLength={65536}/>}
           </Field>;
-  return <Panel title="抖音cli" action={<Tag>{ready?'官方 CLI '+official.state.resource.version:official.state?'CLI 未就绪':'检查组件中'}</Tag>}>
+  return <Panel title="自动化设置" action={<Tag>{ready?'官方 CLI '+official.state.resource.version:official.state?'CLI 未就绪':'检查组件中'}</Tag>}>
     {!ready&&<Alert type="info" showIcon title="先安装抖音cli组件" action={<Button size="small" onClick={()=>go('resources')}>资源中心</Button>}/>}
     <Account official={official}/>
     <CreatorAccount official={official}/>
+    <CommentWatch official={official} active={active}/>
     <SettingsForm component="div" className="official-selectors">
       <Field label="功能分类" id="official-group"><Select id="official-group" value={group} options={groups.map(value=>({value,label:value}))}
         onChange={g=>{setGroup(g);setId(commands.find(c=>c.group===g).id);}}/></Field>
@@ -151,15 +160,15 @@ export function OfficialCli({official,go,active}){
     {selected&&<>
       {group==='AI 分身'&&<p className="resource-hint">管理抖音端的分身，不会修改直播舞台的大肥鱼人设或温柔声线。</p>}
       {id==='history live'&&<p className="resource-hint">这是直播观看历史，不是实时弹幕。</p>}
+      {id==='video upload'&&<p className="resource-hint">点击「上传并公开发布」后直接执行，不再弹出确认；标题不填则使用视频文件名。</p>}
       <SettingsForm className="official-form" disabled={!ready||!!official.busy} requiredMark={false}>
         {selected.raw&&<Field label="参数方式"><Checkbox checked={rawMode} onChange={e=>{setRawMode(e.target.checked);setConfirmation(null);}}>使用完整 JSON 参数</Checkbox></Field>}
         {rawMode?<Field label="请求 JSON" id="official-raw"><Input.TextArea id="official-raw" aria-label="请求 JSON" value={raw} onChange={e=>{setRaw(e.target.value);setConfirmation(null);}} rows={8}/></Field>:
           <>{common.map(renderField)}{optional.length>0&&<details key={id} className="official-optional"><summary>更多可选参数</summary>{optional.map(renderField)}</details>}</>}
       </SettingsForm>
       {rawMode&&<Collapse ghost size="small" items={[{key:'schema',label:'官方公开请求字段',children:<OfficialSchema text={selected.schema}/>}]}/>}
-      <SettingsForm component="div"><Field label="执行操作"><div className="actions"><Button type="primary" disabled={!ready||!!official.busy||uploading||!!official.state?.login} loading={['prepare','confirm'].includes(official.busy)} onClick={execute}>{selected.write?'预览并确认':'查询'}</Button>
+      <SettingsForm component="div"><Field label={<HelpLabel help={selected.write?'不会自动重试写入':'查询不会发表内容'}>执行操作</HelpLabel>}><div className="actions"><Button type="primary" disabled={!ready||!!official.busy||uploading||!!official.state?.login} loading={['prepare','confirm'].includes(official.busy)} onClick={execute}>{id==='video upload'?'上传并公开发布':selected.write?'预览并确认':'查询'}</Button>
         {official.busy&&<Button icon={<X/>} onClick={()=>ignore(officialRequest('cancel',{}).then(official.refresh))}>取消操作</Button>}
-        <span className="resource-hint">{selected.write?'不会自动重试写入':'查询不会发表内容'}</span>
       </div></Field></SettingsForm>
     </>}
     <Results result={result}/>

@@ -79,6 +79,7 @@ function page(){
     a.path.startsWith('/web/api/creator/item/list')?{status_code:0,aweme_list:[{aweme_id:video,desc:'本人的作品'}],has_more:0}:
     a.path.startsWith('/aweme/v1/web/user/profile/self/')?{status_code:0,user:{uid:own}}:
     a.path.startsWith('/aweme/v1/web/comment/publish/')?receipt:
+    a.path.includes('/comment/read/aweme/v1/web/comment/list/reply/')?{status_code:0,comments:[],cursor:0,has_more:0}:
     {status_code:0,comments:[{cid,text:'hello',reply_comment_total:0,reply_comment:[]}],has_more:0};
   return {status:200,text:JSON.stringify(b)};
  }};
@@ -92,7 +93,8 @@ try{
  requests=[];r=await web.execute(p,{expectedAccount:{uid:other}});assert.equal(r.error.code,'CREATOR_ACCOUNT_CHANGED');assert(!requests.some(s=>s.includes('/comment/')));
  requests=[];r=await web.execute(p);assert.equal(r.error.code,'CREATOR_CONFIRM_REQUIRED');assert(!requests.some(s=>s.includes('/comment/')));
  requests=[];r=await web.execute(p,{expectedAccount:identity});assert.equal(r.ok,true);assert.equal(requests.filter(s=>s.includes('/comment/publish/')).length,1);
- console.log('PASS own-work gate, creator identity changes, required confirmation and exact comment receipt.');
+ assert(requests.some(s=>s.includes('/comment/read/aweme/v1/web/comment/list/reply/')));
+ console.log('PASS own-work gate, creator identity changes, required confirmation, dedicated reply read API and exact comment receipt.');
 }finally{await web.close();await rm(runtime,{recursive:true,force:true});}
 {
  const dir=await mkdtemp(join(tmpdir(),'creator-lock-'));let begin,release,calls=0;
@@ -135,7 +137,7 @@ let challenged=false,posts=0,front='',pages=[],commentReads=0;
 function makePage(){let url='about:blank';const p={url:()=>url,isClosed:()=>false,goto:async u=>url=u,bringToFront:async()=>{front=url;},close:async()=>{},on:()=>{},off:()=>{},route:async()=>{},unroute:async()=>{},context:()=>({newCDPSession:async()=>({on:()=>{},send:async()=>{},detach:async()=>{}})}),locator:()=>({count:async()=>url.includes('/video/')&&challenged?1:0}),evaluate:async(_fn,a)=>{let b;
 if(a.path.startsWith('/web/api/media/user/info/')||a.path.startsWith('/aweme/v1/web/user/profile/self/'))b={status_code:0,user:{uid,nickname:'fixture'}};
 else if(a.path.startsWith('/web/api/creator/item/list'))b={status_code:0,aweme_list:[{aweme_id:vid}],has_more:0};
-else if(a.path.startsWith('/aweme/v1/web/comment/list/reply/')){challenged=true;b={status_code:0,comments:[],has_more:0};}
+else if(a.path.includes('/comment/read/aweme/v1/web/comment/list/reply/')){challenged=true;b={status_code:0,comments:[],has_more:0};}
 else if(a.path.startsWith('/aweme/v1/web/comment/publish/')){posts++;b={status_code:0,comment:{cid:rid,aweme_id:vid,reply_id:cid,text:'fixture reply'}};}
 else {if(++commentReads===2)challenged=true;b={status_code:0,comments:[{cid,text:'fixture comment',user:{uid},reply_comment_total:0,reply_comment:[]}],has_more:0};}
 return {status:200,text:JSON.stringify(b)};}};pages.push(p);return p;}

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {makeWorkCommentWatch} from './src/work-comment-watch.mjs';
 import {makeOfficialCli} from './src/official-cli.mjs';
 import {officialCliHttp} from './src/official-cli-http.mjs';
 import {makeVideoAgent,makeStudioAgent} from './src/video-agent.mjs';
@@ -15,7 +16,7 @@ import { existsSync } from 'node:fs';
 import { readFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { makeConfiguredBrain } from './src/model-settings.mjs';
+import { makeConfiguredBrain,workCommentReply } from './src/model-settings.mjs';
 import { makeReplyRouter } from './src/reply-router.mjs';
 import { makeLiveContext } from './src/live-context.mjs';
 import { makeRoom,roomURL,findBrowser } from './src/room.mjs';
@@ -35,7 +36,7 @@ import { makeGentleVoice,voiceEnvReady } from './src/voice.mjs';
 const base=fileURLToPath(new URL('./',import.meta.url));
 const runtime=resolve(process.env.FISH_RUNTIME||join(base,'.runtime'));await mkdir(runtime,{recursive:true});
 const douyinBrowser=sharedBrowserFor(runtime);
-const official=makeOfficialCli({runtime,creator:makeCreatorWeb({runtime,session:douyinBrowser})}),officialHttp=officialCliHttp(official);
+const official=makeOfficialCli({runtime,creator:makeCreatorWeb({runtime,session:douyinBrowser})});
 const desktop=process.env.FISH_DESKTOP==='1',listenPort=Number(process.env.FISH_PORT||17871);
 let port,origin;
 const savedRoom=join(runtime,'remembered-room.json');
@@ -143,6 +144,8 @@ async function agentModel(){
   const config=JSON.parse(await readFile(join(runtime,'model-settings.json'),'utf8').catch(()=>'{"model":""}'));
   return {model:config.model,baseUrl:config.baseUrl,apiKey:config.apiKey,reasoningEffort:config.reasoningEffort??'default',reasoningCaps:config.reasoningCaps};
 }
+const workWatch=makeWorkCommentWatch({runtime,cli:official,configured:()=>brain.state.configured,generate:async(input,signal)=>workCommentReply(await agentModel(),input,signal)});
+const officialHttp=officialCliHttp(official,workWatch);
 const agentVoice=async(text,signal)=>{
   if(room.state.phase!=='local'||stages.size||busy||active||working||queue.waiting().length||gifts.waiting().length||voice.state.phase!=='ready')throw Error('请先关闭舞台、断开直播监控，并等待温柔声线空闲后配音。');
   if(signal.aborted)throw Error('任务已取消。');return voice.speak(text);
@@ -438,7 +441,7 @@ const heartbeat=setInterval(()=>{
 process.once('exit',()=>context?.close());
 async function shutdown(){
   if(shuttingDown)return;shuttingDown=true;epoch++;commentReplies.close();cancelUnplayedProgram();autonomy.reset();audioClients.clear();gifts.clear();queue.clear();clearInterval(heartbeat);context?.close();await downloader?.stop().catch(()=>{});
-  await studioManagement.close();await studioAgent.close();await video.close();stages.clear();shiftState();shift.save();deskStory.save();voice.close();await official.close();await room.disconnect().catch(()=>{});await douyinBrowser.close();process.exit(0);
+  await workWatch.close();await studioManagement.close();await studioAgent.close();await video.close();stages.clear();shiftState();shift.save();deskStory.save();voice.close();await official.close();await room.disconnect().catch(()=>{});await douyinBrowser.close();process.exit(0);
 }
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
 if(desktop){

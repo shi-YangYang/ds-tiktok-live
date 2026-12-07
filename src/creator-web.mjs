@@ -1,10 +1,11 @@
 // App-owned first-party browser, following BigFatFish's creator upload and
-// receipt boundary. No cookie export, third-party signer or automatic publish.
+// receipt boundary. Public upload-to-publish is covered by one explicit confirmation.
 import {mkdir} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {monitorProfile} from './monitor-profile.mjs';
 import {sharedBrowserFor} from './shared-browser.mjs';
 import {findBrowser} from './room.mjs';
+import {publishUploadedVideo,uploadTitle} from './creator-publish.mjs';
 
 export const creatorOrigin='https://creator.douyin.com';
 const webOrigin='https://www.douyin.com';
@@ -61,7 +62,7 @@ export function commentItems(body){
  return {items:entries.map(v=>{
   if(!id(String(v.cid??'')))throw problem('CREATOR_SCHEMA_CHANGED');
   const nested=v.reply_to_reply_id;
-  return {id:String(v.cid),text:String(v.text??''),user:String(v.user?.nickname??''),userId:String(v.user?.uid??''),replyCount:Number(v.reply_comment_total??0),replyTo:String(nested&&String(nested)!=='0'?nested:v.reply_id??'0')};
+  return {id:String(v.cid),text:String(v.text??''),createdAt:v.create_time??null,user:String(v.user?.nickname??''),userId:String(v.user?.uid??''),replyCount:v.reply_comment_total??null,replyTo:String(nested&&String(nested)!=='0'?nested:v.reply_id??'0')};
  }),cursor:String(body.cursor??'0'),hasMore:body.has_more===true||body.has_more===1};
 }
 // The official work-comment response embeds replies. Never treat a truncated
@@ -105,7 +106,7 @@ export async function settleReply({response,before,args,read,signal,wait=ms=>del
   let after;
   try{after=await read();}catch(e){
    if(signal?.aborted)throw unknown('OPERATION_ABORTED');
-   if(['CREATOR_VERIFY_REQUIRED','CREATOR_LOGIN_REQUIRED','CREATOR_ACCOUNT_CHANGED'].includes(e.code))throw unknown(e.code);
+   if(['CREATOR_VERIFY_REQUIRED','CREATOR_LOGIN_REQUIRED','CREATOR_ACCOUNT_CHANGED','WATCH_RATE_LIMIT','WATCH_READ_BUDGET','CREATOR_ACCESS_REFUSED'].includes(e.code))throw unknown(e.code);
   }
   if(response){try{return replyReceipt(response,args,after);}catch(e){if(e.code!=='WRITE_OUTCOME_UNKNOWN')throw e;}}
   try{return recoverReply(before,after,args);}catch(e){if(e.code!=='WRITE_OUTCOME_UNKNOWN')throw e;}
@@ -145,6 +146,7 @@ async function pageFetch(page,path,{method='GET',body,signal}={}){
  signal?.throwIfAborted();
  if(raw.error)throw problem(raw.error);
  if([403,429,451].includes(raw.status)){
+  if(raw.status===429)throw Object.assign(fail(method==='POST'?'WRITE_OUTCOME_UNKNOWN':'WATCH_RATE_LIMIT','平台要求降低请求频率，请稍后再继续。'),{causeCode:'WATCH_RATE_LIMIT'});
   if(await page.locator('#captcha_container:visible,[id^="captcha_container"]:visible,iframe[src*="captcha"]:visible').count())throw problem('CREATOR_VERIFY_REQUIRED');
   if(method==='POST')throw problem('WRITE_OUTCOME_UNKNOWN');
   throw fail('CREATOR_ACCESS_REFUSED','网页请求被拒绝（HTTP '+raw.status+'），未检测到可手动完成的验证。');
@@ -154,7 +156,7 @@ async function pageFetch(page,path,{method='GET',body,signal}={}){
  try{return parseWebJSON(raw.text);}catch{throw problem(method==='POST'?'WRITE_OUTCOME_UNKNOWN':'CREATOR_SCHEMA_CHANGED');}
 }
 // One bound POST only. Stop redirects at the response, before XHR can resend.
-async function guardedReply(page,body,signal){
+async function guardedReply(page,body,signal,watchGuard,onDispatch){
  const session=await page.context().newCDPSession(page);let sent=false,acceptReceipt;const accepted=new WeakSet();
  const networkReceipt=new Promise(resolve=>{acceptReceipt=resolve;});
  const observe=async response=>{if(accepted.has(response.request())&&response.status()===200){try{acceptReceipt(parseWebJSON(await response.text()));}catch{}}};
@@ -163,6 +165,7 @@ async function guardedReply(page,body,signal){
   const req=route.request(),url=new URL(req.url());
   if(req.method()==='OPTIONS'&&webApiOrigins.has(url.origin))return route.fallback();
   if(req.method()!=='POST'||!webApiOrigins.has(url.origin)||req.postData()!==body||sent||req.redirectedFrom()||new URL(req.frame().url()).origin!==webOrigin)return route.abort('blockedbyclient');
+  try{signal?.throwIfAborted();watchGuard?.();onDispatch?.();}catch{return route.abort('blockedbyclient');}
   sent=true;accepted.add(req);await route.fallback();
  };
  session.on('Fetch.requestPaused',e=>{
@@ -179,6 +182,13 @@ async function guardedReply(page,body,signal){
 export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}={}){
  session??=launch?null:sharedBrowserFor(runtime);
  const profile=session?.profile??monitorProfile(runtime),owner=Symbol('creator');let context,landing,contentPage,opening,identity=null,operation=false,retained=null,visibleContext=false,assisted=false,pendingWork=null;
+ const readTabs=new Map();let readGate;
+ async function request(page,path,options={}){
+  // Count explicit automatic work/comment reads, including ownership and readback.
+  // Local auth/identity, page assets and writes are not this read budget.
+  if((options.method||'GET')==='GET'&&(path.startsWith(listPath)||path.includes('/comment/')))await readGate?.(options.signal);
+  return pageFetch(page,path,options);
+ }
  const state={phase:'closed',account:null,detail:''};
  function status(){return {...state,account:state.account?{...state.account}:null,uploadOpen:!!retained&&!retained.isClosed(),browserMode:context?(visibleContext?'visible':'headless'):null};}
  async function browser(visible=false){
@@ -212,7 +222,7 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
  async function who(page,signal){
   await gate(page,signal);
   if(new URL(page.url()).origin!==creatorOrigin)throw problem('CREATOR_LOGIN_REQUIRED');
-  const user=creatorIdentity(await pageFetch(page,selfPath,{signal}));
+  const user=creatorIdentity(await request(page,selfPath,{signal}));
   identity=user;Object.assign(state,{phase:'verified',account:user,detail:''});return user;
  }
  function checkIdentity(user,expected){if(expected&&user.uid!==expected.uid)throw problem('CREATOR_ACCOUNT_CHANGED');}
@@ -257,9 +267,9 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
   try{await showLogin();if(needVisible)assisted=true;}
   catch(openError){state.detail=openError.code?openError.message:'未能打开验证窗口，请手动打开后检查。';}
  }
- async function check(signal){
+ async function check(signal,beforeRead){
   if(operation)throw fail('CREATOR_BUSY','请先结束当前操作。');
-  operation=true;
+  operation=true;readGate=beforeRead;
   try{
    const ctx=await browser();
    if(await verificationVisible(contentPage)){
@@ -275,7 +285,7 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
     // Checking the manager alone cannot prove that the challenged work page is usable.
     if(!contentPage||contentPage.isClosed()||contentPage.url()!==webOrigin+'/video/'+pendingWork)throw problem('CREATOR_VERIFY_REQUIRED');
     await gate(contentPage,signal);
-    const workUser=creatorIdentity(await pageFetch(contentPage,'/aweme/v1/web/user/profile/self/?aid=6383&device_platform=webapp',{signal}));
+    const workUser=creatorIdentity(await request(contentPage,'/aweme/v1/web/user/profile/self/?aid=6383&device_platform=webapp',{signal}));
     checkIdentity(workUser,user);
     await own(landing,pendingWork,signal);
     await comments(contentPage,{'video-id':pendingWork,'page-size':'1'},signal);
@@ -287,12 +297,12 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
    }
    return status();
   }catch(e){Object.assign(state,{phase:e.code==='CREATOR_VERIFY_REQUIRED'?'verification_required':e.code==='CREATOR_LOGIN_REQUIRED'?'login_required':'error',account:e.code==='CREATOR_VERIFY_REQUIRED'?state.account:null,detail:e.code?e.message:'网页账号暂未确认。'});await handoff(e,signal);throw e;}
-  finally{operation=false;}
+  finally{operation=false;readGate=undefined;}
  }
  async function list(page,{count='20',cursor='0'}={},signal){
   if(!/^\d+$/.test(String(count))||+count<1||+count>50||!/^\d+$/.test(String(cursor)))throw fail('CREATOR_INVALID_INPUT','每页 1–50 条，分页游标须为非负整数。');
   const q=new URLSearchParams({count:String(count),max_cursor:String(cursor),fields:'metrics,review,play_info'});
-  return creatorItems(await pageFetch(page,listPath+'?'+q,{signal}));
+  return creatorItems(await request(page,listPath+'?'+q,{signal}));
  }
  async function own(page,videoId,signal){
   if(!id(videoId))throw fail('CREATOR_INVALID_INPUT','请输入本人作品的数字 ID。');
@@ -303,26 +313,45 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
    if(!batch.hasMore||batch.cursor===cursor)break;cursor=batch.cursor;
   }throw problem('CREATOR_NOT_OWN_WORK');
  }
- async function comments(page,fields,signal){
-  if(!/^\d+$/.test(String(fields['page-token']||'0'))||!/^\d+$/.test(String(fields['page-size']||'20'))||+fields['page-size']>50)throw fail('CREATOR_INVALID_INPUT','评论分页游标须为非负整数，每页不超过 50 条。');
-  const q=new URLSearchParams({device_platform:'webapp',aid:'6383',channel:'channel_pc_web',aweme_id:fields['video-id'],cursor:fields['page-token']||'0',count:fields['page-size']||'20'});
-  q.set('item_type','0');
-  const path='/aweme/v1/web/comment/list/';
-  if(fields['comment-id']){q.set('cursor','0');q.set('count','50');}
-  for(let n=0;n<20;n++){
-   await gate(page,signal);let body;
-   try{body=await pageFetch(page,path+'?'+q,{signal});}
-   catch(e){await gate(page,signal);throw e;}
-   // Verification can appear while the read is in flight, after the entry gate.
-   await gate(page,signal);const batch=commentItems(body);
-   if(!fields['comment-id'])return batch;
-   const parent=body.comments?.find(v=>String(v.cid)===fields['comment-id']);
-   if(parent)return embeddedReplies(parent,{videoId:fields['video-id'],commentId:fields['comment-id'],cursor:fields['page-token']||'0',count:fields['page-size']||'20'});
-   if(!batch.hasMore||batch.cursor===q.get('cursor'))break;q.set('cursor',batch.cursor);
+ // Check an entire window against the same owner's catalogue in one traversal.
+ async function findOwned(page,targets,signal){
+  const remaining=new Set(targets),found=new Map(),visited=new Set();let cursor='0';
+  while(remaining.size){
+   if(visited.has(cursor))throw fail('WATCH_SCHEMA','本人作品分页没有前进。');visited.add(cursor);
+   const pg=await list(page,{count:'50',cursor},signal);
+   for(const v of pg.items)if(remaining.delete(v.id))found.set(v.id,v);
+   if(!pg.hasMore)break;cursor=pg.cursor;
   }
-  throw problem('CREATOR_COMMENT_NOT_FOUND');
+  return found;
  }
- async function upload(page,file,signal,expected){
+ async function comments(page,fields,signal){
+  const cursor=String(fields['page-token']||'0'),count=String(fields['page-size']||'20');
+  if(!/^\d+$/.test(cursor)||!/^\d+$/.test(count)||+count<1||+count>50)throw fail('CREATOR_INVALID_INPUT','评论分页游标须为非负整数，每页不超过 50 条。');
+  await gate(page,signal);
+  if(fields['comment-id']){
+   if(!id(fields['comment-id']))throw fail('CREATOR_INVALID_INPUT','请输入这条作品中的评论 ID。');
+   // Read the real reply page, not the truncated preview embedded in the top-level list.
+   // Credentials stay in the shared creator document; this path never submits a reply.
+   const home=await creatorPage(context);
+   await gate(home,signal);
+   const q=new URLSearchParams({item_id:fields['video-id'],comment_id:fields['comment-id'],cursor,count,channel_id:'618',app_id:'2906',aid:'2906',device_platform:'webapp'});
+   let body;
+   try{body=await request(home,'/web/api/third_party/aweme/api/comment/read/aweme/v1/web/comment/list/reply/?'+q,{signal});}
+   catch(e){await gate(home,signal);await gate(page,signal);throw e;}
+   await gate(home,signal);await gate(page,signal);
+   const batch=commentItems(body),rows=body.comments??[];
+   if(rows.some(v=>String(v.reply_id)!==fields['comment-id']||(v.aweme_id!==undefined&&String(v.aweme_id)!==fields['video-id']))||
+      new Set(batch.items.map(v=>v.id)).size!==rows.length||!/^\d+$/.test(batch.cursor)||
+      (batch.hasMore&&batch.cursor===cursor))throw problem('CREATOR_SCHEMA_CHANGED');
+   return batch;
+  }
+  const q=new URLSearchParams({device_platform:'webapp',aid:'6383',channel:'channel_pc_web',aweme_id:fields['video-id'],cursor,count,item_type:'0'});
+  let body;
+  try{body=await request(page,'/aweme/v1/web/comment/list/?'+q,{signal});}
+  catch(e){await gate(page,signal);throw e;}
+  await gate(page,signal);return commentItems(body);
+ }
+ async function upload(page,file,signal,expected,publishTitle){
   if(!file||file.kind!=='video')throw fail('CREATOR_INVALID_INPUT','网页上传需要本机视频文件。');
   if(retained&&!retained.isClosed())throw fail('CREATOR_DRAFT_OPEN','上次上传的编辑页仍开着，请先处理它，避免覆盖草稿。');
   const uploads=[];
@@ -339,6 +368,10 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
   const picker=page.locator('input[type=file][accept*="video" i],input[type=file][accept*="mp4" i]');
   await picker.first().waitFor({state:'attached',timeout:12000});
   if(await picker.count()!==1||await picker.evaluate(e=>(e.files?.length??0)!==0))throw fail('CREATOR_DRAFT_OPEN','上传页不是空白编辑页，已停止。');
+  const existing=page.locator('input[placeholder*="作品标题"],input[placeholder*="添加标题"],[data-e2e="title-input"] input,[contenteditable=true],textarea').filter({visible:true});
+  if(await existing.evaluateAll(es=>es.some(e=>(e.value??e.innerText??'').trim()))||await page.locator('[data-e2e="video-preview"] video[src],video[controls][src^="blob:"]').count()){
+   retained=page;throw fail('CREATOR_DRAFT_OPEN','检测到已有编辑内容，未覆盖或发布该草稿。');
+  }
   page.on('response',observe);
   try{
    retained=page; // Keep this editor even on a timeout: it may contain an upload.
@@ -356,13 +389,72 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
    if(await title.count()!==1)throw problem('CREATOR_SCHEMA_CHANGED');
    // Editor + official upload receipt, not a local file-picker echo.
    if(!uploads.length)throw problem('WRITE_OUTCOME_UNKNOWN');
-   retained=page; // Do not raise a window or steal focus after a background upload.
-   return {uploaded:true,published:false,videoId:uploads.at(-1),name:file.name,editorUrl:editor,note:'视频已上传，编辑页已保留；没有点击发布，也没有确认保存为草稿。'};
+   const videoId=uploads.at(-1);
+   const publication=await publishUploadedVideo(page,{videoId,title:uploadTitle(file,publishTitle),signal,parseJSON:parseWebJSON,check:()=>gate(page,signal),
+    verify:async()=>{await gate(page,signal);await who(page,signal).then(u=>checkIdentity(u,expected));}});
+   retained=null;
+   return {uploaded:true,videoId,name:file.name,...publication};
   }finally{page.off('response',observe);}
+ }
+ async function releaseWatchWindow(){
+  let kept=false;
+  for(const [id,p] of readTabs){
+   if(!p.isClosed()&&visibleContext&&await hasDraft(p)){kept=true;continue;}
+   if(!p.isClosed())await p.close();
+   readTabs.delete(id);
+  }
+  if(kept)throw fail('CREATOR_DRAFT_OPEN','检测页有未发送内容，已保留；请处理后再继续。');
+ }
+ // A batch has up to three work tabs in one existing browser context, not three
+ // profiles/windows. Keep all navigation and polling outside the writer tab.
+ async function readWindow(fields,{expectedAccount,signal,guard,beforeRead}){
+  if(operation)throw fail('CREATOR_BUSY','请先结束当前操作。');
+  if(!fields.length||fields.length>3||!expectedAccount?.uid||fields.some(f=>!id(f['video-id'])))throw fail('CREATOR_INVALID_INPUT','无效的只读窗口。');
+  operation=true;readGate=beforeRead;const out=[],stop=new AbortController(),batchSignal=AbortSignal.any([signal,stop.signal]);let fault,challenged;
+  try{
+   const ctx=await browser(),home=await creatorPage(ctx);
+   const verify=async()=>checkIdentity(await who(home,batchSignal),expectedAccount);
+   await verify();guard();
+   // Release the previous writer page only if it is idle; never replace a draft or a challenge.
+   if(contentPage&&!contentPage.isClosed()){
+    if(await verificationVisible(contentPage)){const hit=/^https:\/\/www\.douyin\.com\/video\/([1-9]\d{7,23})$/.exec(contentPage.url());if(hit)pendingWork=hit[1];throw problem('CREATOR_VERIFY_REQUIRED');}
+    if(await hasDraft(contentPage))throw fail('CREATOR_DRAFT_OPEN','请先处理当前作品页的未发送内容。');
+    await contentPage.close();contentPage=null;
+   }
+   const owned=await findOwned(home,fields.map(f=>f['video-id']),batchSignal);
+   let next=0;
+   async function worker(){
+    while(!fault&&next<fields.length){
+     const i=next++,f=fields[i],work=f['video-id'];
+     try{
+      guard();batchSignal.throwIfAborted();if(!owned.has(work)){out[i]={ok:false,error:{code:'CREATOR_NOT_OWN_WORK',message:problems.CREATOR_NOT_OWN_WORK}};continue;}
+      let page=readTabs.get(work);
+      if(!page||page.isClosed()){
+       if(!page&&readTabs.size>=3)throw fail('CREATOR_BUSY','只读窗口标签已满。');
+       page=await ctx.newPage();readTabs.set(work,page);
+       batchSignal.throwIfAborted();await page.goto(webOrigin+'/video/'+work,{waitUntil:'domcontentloaded',timeout:30000});
+      }
+      if(page.url()!==webOrigin+'/video/'+work)throw problem('CREATOR_ACCOUNT_CHANGED');
+      await gate(page,batchSignal);guard();
+      const data=await comments(page,f,batchSignal);guard();out[i]={ok:true,data};
+     }catch(e){if(!fault){fault=e;challenged=work;stop.abort();}}
+    }
+   }
+   await Promise.all(Array.from({length:Math.min(3,fields.length)},worker));
+   if(fault)throw fault;
+   await verify();guard();return out;
+  }catch(e){
+   if(challenged&&['CREATOR_VERIFY_REQUIRED','CREATOR_LOGIN_REQUIRED'].includes(e.code)){
+    pendingWork=challenged;const original=readTabs.get(challenged);
+    if(visibleContext&&original&&!original.isClosed()){contentPage=original;readTabs.delete(challenged);}
+   }
+   await releaseWatchWindow();
+   await handoff(e,signal);throw e;
+  }finally{operation=false;readGate=undefined;}
  }
  async function execute(plan,{signal,expectedAccount}={}){
   if(operation)throw fail('CREATOR_BUSY','创作者中心已有操作正在执行。');
-  operation=true;let page;
+  operation=true;readGate=plan.beforeRead;let page,watchDispatched=false;
   try{
    const ctx=await browser();page=await creatorPage(ctx);
    const abort=()=>{if(page!==retained)void page.close().catch(()=>{});};signal?.addEventListener('abort',abort,{once:true});
@@ -372,13 +464,14 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
     checkIdentity(user,expectedAccount);
     let data;
     const f=plan.fields||{};
-    if(plan.command==='video upload'){page=await ctx.newPage();data=await upload(page,plan.files.find(v=>v.kind==='video'),signal,user);}
+    if(plan.command==='video upload'){page=await ctx.newPage();data=await upload(page,plan.files.find(v=>v.kind==='video'),signal,user,plan.publishTitle);}
     else if(plan.command==='video list'){
-     if(['extra','min-time','max-time','type'].some(k=>f[k]!==undefined&&f[k]!==''))throw fail('CREATOR_UNSUPPORTED_FILTER','网页备用通道不支持 CLI 时间/类型/扩展筛选，请清空这些参数。');
-     data=await list(page,{count:f.count},signal);
+     if(!plan.watch&&['extra','min-time','max-time','type'].some(k=>f[k]!==undefined&&f[k]!==''))throw fail('CREATOR_UNSUPPORTED_FILTER','网页备用通道不支持 CLI 时间/类型/扩展筛选，请清空这些参数。');
+     data=await list(page,{count:f.count,cursor:plan.watchCursor||'0'},signal);
     }
     else{
-     const item=await own(page,f['video-id'],signal);
+     const item=plan.watch?(await findOwned(page,[f['video-id']],signal)).get(f['video-id']):await own(page,f['video-id'],signal);
+     if(!item)throw problem('CREATOR_NOT_OWN_WORK');
      if(plan.command==='video get')data={items:[item]};
      else{
       if(!contentPage||contentPage.isClosed())contentPage=await ctx.newPage();
@@ -388,28 +481,32 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
        await page.goto(webOrigin+'/video/'+item.id,{waitUntil:'domcontentloaded',timeout:30000});
       }
       await gate(page,signal);
-      if(plan.command==='comment list'||plan.command==='comment reply-list')data=await comments(page,f,signal);
+      if(plan.command==='comment list'||plan.command==='comment reply-list')data=await comments(page,f,signal,plan.watch);
       else if(plan.command==='comment reply'){
        // Refuse an arbitrary comment ID. It must appear in this work's thread.
        const target=f['comment-id'];if(!id(target))throw fail('CREATOR_INVALID_INPUT','请输入这条作品中的评论 ID。');
-       let cursor='0',found=false;
-       for(let n=0;n<20;n++){const batch=await comments(page,{'video-id':item.id,'page-size':'50','page-token':cursor},signal);
+       let cursor='0',found=false;const visited=new Set();
+       for(let n=0;plan.watch||n<20;n++){if(visited.has(cursor))throw fail('WATCH_SCHEMA','评论分页没有前进。');visited.add(cursor);const batch=await comments(page,{'video-id':item.id,'page-size':'50','page-token':cursor},signal);
         if(batch.items.some(v=>v.id===target)){found=true;break;}if(!batch.hasMore||batch.cursor===cursor)break;cursor=batch.cursor;
        }
        if(!found)throw problem('CREATOR_COMMENT_NOT_FOUND');
        const body=new URLSearchParams({aweme_id:item.id,reply_id:target,text:plan.replyText||f.text||''});
        if(!body.get('text')||[...body.get('text')].length>500)throw fail('CREATOR_INVALID_INPUT','回复须为 1–500 字。');
        // Same-site self identity must match creator account, immediately before send.
-       const web=validBody(await pageFetch(page,'/aweme/v1/web/user/profile/self/?aid=6383&device_platform=webapp',{signal}));
+       const web=validBody(await request(page,'/aweme/v1/web/user/profile/self/?aid=6383&device_platform=webapp',{signal}));
        if(String(web.user?.uid)!==user.uid)throw problem('CREATOR_ACCOUNT_CHANGED');
        const scope={'video-id':item.id,'comment-id':target,'page-size':'50'};
-       const before=await comments(page,scope,signal);
+       const before=await comments(page,scope,signal,plan.watch);
+       if(plan.watch){
+        if(before.items.some(v=>v.userId===user.uid))return {ok:true,data:{skipped:'own-reply'},account:user};
+        if(before.hasMore||before.items.some(v=>!v.userId))throw fail('WATCH_INCOMPLETE','无法排除本人已回复，未发送。');
+       }
        let response;
-       await gate(page,signal);
-       try{response=await guardedReply(page,body.toString(),signal);}catch(e){if(e.code!=='WRITE_OUTCOME_UNKNOWN')throw e;}
+       await gate(page,signal);plan.watchGuard?.();
+       try{response=await guardedReply(page,body.toString(),signal,plan.watchGuard,()=>{plan.watchDispatch?.();watchDispatched=true;});}catch(e){if(e.code!=='WRITE_OUTCOME_UNKNOWN'||e.causeCode==='WATCH_RATE_LIMIT')throw e;}
        const receiptArgs={videoId:item.id,commentId:target,text:body.get('text'),userId:user.uid};
        data=await settleReply({response,before,args:receiptArgs,signal,read:async()=>{
-        const batch=await comments(page,scope,signal);
+        const batch=await comments(page,scope,signal,plan.watch);
         return {...batch,videoId:item.id,commentId:target,userId:user.uid};
        }});
       }else throw fail('CREATOR_UNSUPPORTED','只有上传、本人作品、评论和回复支持网页备用通道。');
@@ -420,9 +517,11 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
   }catch(e){
    if(page&&page===contentPage&&id(plan.fields?.['video-id'])&&[e.code,e.causeCode].some(c=>c==='CREATOR_VERIFY_REQUIRED'||c==='CREATOR_LOGIN_REQUIRED'))pendingWork=plan.fields['video-id'];
    await handoff(e,signal);
-   return {ok:false,error:{code:e.code||'CREATOR_FAILED',message:e.code?e.message:'网页操作未完成，请检查登录和编辑页；不会自动重试。',...(e.causeCode?{causeCode:e.causeCode}:{})}};
-  }finally{operation=false;if(page&&page!==retained&&page!==landing&&page!==contentPage)await page.close().catch(()=>{});}
+   if(plan.watch&&plan.write&&watchDispatched&&['CREATOR_VERIFY_REQUIRED','CREATOR_LOGIN_REQUIRED','CREATOR_ACCOUNT_CHANGED','WATCH_READ_BUDGET'].includes(e.code))
+    return {ok:false,error:{code:'WRITE_OUTCOME_UNKNOWN',message:problems.WRITE_OUTCOME_UNKNOWN,causeCode:e.code}};
+   return {ok:false,error:{...(plan.watch&&plan.write&&!watchDispatched?{notDispatched:true}:{}),code:e.code||'CREATOR_FAILED',message:e.code?e.message:'网页操作未完成，请检查登录和编辑页；不会自动重试。',...(e.causeCode?{causeCode:e.causeCode}:{})}};
+  }finally{operation=false;readGate=undefined;if(page&&page!==retained&&page!==landing&&page!==contentPage)await page.close().catch(()=>{});}
  }
- async function close(){await opening?.catch(()=>{});await context?.close();context=null;landing=null;contentPage=null;retained=null;identity=null;assisted=false;pendingWork=null;Object.assign(state,{phase:'closed',account:null,detail:''});}
- return {status,openLogin,check,execute,close};
+ async function close(){readTabs.clear();await opening?.catch(()=>{});await context?.close();context=null;landing=null;contentPage=null;retained=null;identity=null;assisted=false;pendingWork=null;Object.assign(state,{phase:'closed',account:null,detail:''});}
+ return {status,openLogin,check,execute,readWindow,releaseWatchWindow,close};
 }

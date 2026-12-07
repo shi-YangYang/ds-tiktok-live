@@ -2,8 +2,10 @@ import {spawn} from 'node:child_process';
 import {randomUUID,createHash} from 'node:crypto';
 import {mkdir,readFile,writeFile,rm,realpath,stat,chmod} from 'node:fs/promises';
 import {join,resolve,extname,relative,isAbsolute} from 'node:path';
+import {issue,watchPage,rateLimited} from './watch-douyin.mjs';
 import catalog from './official-cli-catalog.json' with {type:'json'};
 import {makeCreatorWeb} from './creator-web.mjs';
+import {uploadTitle} from './creator-publish.mjs';
 import {makeOfficialResource,officialEnvironment,prepareOfficialHome,digest} from './official-cli-resource.mjs';
 
 const MiB=1024*1024,commands=new Map(catalog.commands.map(c=>[c.id,c]));
@@ -64,25 +66,26 @@ export function makeOfficialCli({runtime,resource:injectedResource,runner=runOff
   const root=join(runtime,'official-cli'),resource=injectedResource||makeOfficialResource(root);
   const creator=injectedCreator||makeCreatorWeb({runtime});
   let initialized,active=null,closed=false,qr=null,revision=0,generation=0,account={phase:'unknown'},lastResult=null;
-  const uploads=new Map(),plans=new Map();
+  const uploads=new Map(),plans=new Map();let watchPair='';
   async function init(){
     if(!initialized)initialized=(async()=>{await prepareOfficialHome(root);await rm(join(root,'uploads'),{recursive:true,force:true});await mkdir(join(root,'uploads'),{mode:0o700});})();
     return initialized;
   }
   const cancelled=turn=>{if(closed||turn!==generation)throw Error('操作已取消；如涉及写入，请先核对实际结果。');};
-  async function call(args,input='',turn=generation,after){
+  async function call(args,input='',turn=generation,after,guard,parentSignal,runnerSettled){
     await init();cancelled(turn);if(active||resource.state.phase==='downloading')throw Error('已有操作进行中，请等待或取消。');
     let finished;const op={controller:new AbortController(),label:args.slice(0,4).join(' '),done:new Promise(ok=>{finished=ok;})};active=op;
-    try{const file=await resource.executable();cancelled(turn);const response=await runner(file,args,{env:officialEnvironment(root),cwd:root,input,signal:op.controller.signal,timeout:args.includes('upload')?10*60*1000:90000});cancelled(turn);return after?await after(response,op.controller.signal):response;}
+    const signal=parentSignal?AbortSignal.any([op.controller.signal,parentSignal]):op.controller.signal;
+    try{const file=await resource.executable();cancelled(turn);await guard?.();cancelled(turn);signal.throwIfAborted();let response;try{response=await runner(file,args,{env:officialEnvironment(root),cwd:root,input,signal,timeout:args.includes('upload')?10*60*1000:90000});}finally{runnerSettled?.();}cancelled(turn);return after?await after(response,signal,file):response;}
     finally{if(active===op)active=null;finished();}
   }
-  async function creatorControl(method){
+  async function creatorControl(method,beforeRead){
     await init();if(active||closed)throw Error('请先结束当前操作。');
     let finished;const op={controller:new AbortController(),label:'creator '+method,done:new Promise(ok=>{finished=ok;})};active=op;
     const turn=generation;
     try{
       if(method==='close'){revision++;plans.clear();}
-      const result=await creator[method](op.controller.signal);cancelled(turn);
+      const result=await creator[method](op.controller.signal,beforeRead);cancelled(turn);
       return result||creator.status();
     }finally{if(active===op)active=null;finished();}
   }
@@ -173,7 +176,7 @@ export function makeOfficialCli({runtime,resource:injectedResource,runner=runOff
           if(f.name==='code-artifact-url'&&!safeURL(v))throw Error('代码包必须是官方上传或查询返回的 HTTPS 地址。');
           preview[f.label]=v;
         }
-        args.push(`--${f.name}=${value}`);
+        if(!(c.id==='video upload'&&f.name==='title'))args.push(`--${f.name}=${value}`);
       }
       if(c.id==='avatar agreement confirm'&&fields.agreed!==true)throw Error('请先阅读并明确同意官方返回的协议。');
       if(c.id.startsWith('comment ')&&c.write&&(!fields.text&&!fields['text-file']||fields.text&&fields['text-file']))throw Error('请填写评论正文或选择文字文件，不能同时使用两者。');
@@ -184,24 +187,64 @@ export function makeOfficialCli({runtime,resource:injectedResource,runner=runOff
       }
       if(c.id==='video upload'||c.id==='video publish')args.push('--retries=0');
     }
-    return {command:c.id,label:c.label,write:c.write,args,input:stdin,files,preview,fields:input.raw===undefined?{...(input.fields||{})}:null};
+    const publishTitle=c.id==='video upload'?uploadTitle(files.find(f=>f.kind==='video'),input.fields?.title):undefined;
+    if(publishTitle){preview['作品标题']=publishTitle;preview['发布范围']='公开（所有人可见）；上传完成后自动提交发布';}
+    return {command:c.id,label:c.label,write:c.write,args,input:stdin,files,preview,publishTitle,fields:input.raw===undefined?{...(input.fields||{})}:null};
   }
   async function execute(plan,turn){
     cancelled(turn);
     for(const u of plan.files){if(!uploads.has(u.id)||await digest(u.path)!==u.sha256)throw Error('确认后的文件已变化，请重新确认。');cancelled(turn);}
-    const args=[...plan.args,...(plan.write?['--yes']:[])];
-    const response=await call(args,plan.input,turn,async(primary,signal)=>{
-      if(!canUseCreator(plan.command,primary))return {...primary,source:'cli'};
+    const args=[...plan.args,...(plan.watchProbe?['--dry-run']:plan.write?['--yes']:[])];
+    const response=await call(args,plan.input,turn,async(primary,signal,file)=>{
+      let publishRefused=false,uploadAttempt;
+      if(plan.command==='video upload'&&primary.ok){
+        const d=primary.data?.data??primary.data,videoId=d?.video?.video_id??d?.video_id;
+        if(typeof videoId!=='string'||!videoId||d.error_code!=null&&d.error_code!==0)return {ok:false,source:'cli',error:{code:'UPLOAD_RECEIPT_INVALID',message:'没有取得有效上传 ID，未提交发布。'}};
+        uploadAttempt={source:'cli',step:'upload',ok:true};
+        cancelled(turn);signal.throwIfAborted();
+        const auth=await runner(file,['auth','status'],{env:officialEnvironment(root),cwd:root,signal,timeout:90000});
+        cancelled(turn);signal.throwIfAborted();
+        if(!auth.ok||!auth.data?.logged_in||auth.data.token_expired||auth.data.open_id!==plan.openId)return {ok:false,source:'cli',error:{code:'CREATOR_ACCOUNT_CHANGED',message:'上传后 CLI 账号或授权已变化，未提交发布。'}};
+        primary=await runner(file,['video','publish','--output=json','--data=-','--retries=0','--yes'],{env:officialEnvironment(root),cwd:root,input:JSON.stringify({video_id:videoId,text:plan.publishTitle,private_status:0}),signal,timeout:90000});
+        cancelled(turn);
+        if(primary.ok){
+          const body=primary.data?.data??primary.data,id=body?.item_id;
+          if(typeof id!=='string'||!id||body.error_code!=null&&body.error_code!==0)return {ok:false,source:'cli',error:{code:'WRITE_OUTCOME_UNKNOWN',message:'发布可能已提交，但回执无法确认；请在抖音核对，不会重发。'}};
+          return {ok:true,source:'cli',data:{uploaded:true,videoId,id,published:true,visibility:'public',publicationStatus:'submitted',note:'已提交公开发布；是否已对外可见仍以抖音审核结果为准。'},attempts:[uploadAttempt,{source:'cli',step:'publish',ok:true}]};
+        }
+        publishRefused=canUseCreator('video upload',primary)||primary.error?.code==='INVALID_ARGUMENT'&&primary.exitCode===1&&primary.error.message==='unknown command "publish" for "douyin-open-cli video"';
+      }
+      if(plan.watch&&!primary.ok&&rateLimited(primary))throw issue('WATCH_RATE_LIMIT','平台要求限流，已暂停。');
+      if(plan.watchProbe&&!canUseCreator(plan.command,primary))throw issue('WATCH_ROUTE','评论读取与发送通道不一致，未发送，请检查账号。');
+
+      if(plan.watch&&primary.ok&&!plan.watchBinding.openId)throw issue('WATCH_ACCOUNT','CLI 返回了未绑定账号的数据，已暂停。');
+      if(plan.watch&&primary.ok&&plan.command==='video list'){
+        const key=JSON.stringify([plan.watchBinding.openId,plan.watchBinding.uid]);
+        if(watchPair!==key){
+          const sample=watchPage({...primary,source:'cli'},'works').items[0];
+          if(sample){
+            // The same published work cannot belong to two different accounts. No nickname or uid/open-id string matching.
+            const proof=await creator.execute({command:'video get',fields:{'video-id':sample.id},files:[],beforeRead:plan.beforeRead},{expectedAccount:plan.creatorAccount,signal});
+            plan.watchGuard();
+            if(!proof.ok&&['CREATOR_VERIFY_REQUIRED','CREATOR_LOGIN_REQUIRED','WATCH_READ_BUDGET'].includes(proof.error?.code))throw issue(proof.error.code,proof.error.message);
+            if(!proof.ok||proof.account?.uid!==plan.creatorAccount.uid||!proof.data?.items?.some(v=>v.id===sample.id))throw issue('WATCH_ACCOUNT','无法确认 CLI 与网页属于同一作品账号，未启用跨通道回复。');
+            watchPair=key;
+          }
+        }
+      }
+      if(!publishRefused&&!canUseCreator(plan.command,primary))return {...primary,source:'cli'};
       if(!plan.fields)return {...primary,source:'cli',fallbackBlocked:'网页备用通道只接受表单参数，请关闭完整 JSON 模式。'};
       cancelled(turn);
       for(const file of plan.files)if(await digest(file.path)!==file.sha256)throw Error('文件已变化，未转交网页上传。');
       let replyText=plan.fields.text;
       const textFile=plan.files.find(f=>f.kind==='text');
       if(plan.command==='comment reply'&&textFile)replyText=await readFile(textFile.path,'utf8');
+      plan.watchGuard?.();
+      if(plan.watch&&plan.write&&!plan.watchProbe)await plan.waitCooldown?.();
       const secondary=await creator.execute({...plan,replyText},{signal,expectedAccount:plan.creatorAccount});
       cancelled(turn);
-      return {...secondary,source:'creator-web',attempts:[{source:'cli',ok:false,error:primary.error},{source:'creator-web',ok:secondary.ok,error:secondary.error}]};
-    });
+      return {...secondary,source:'creator-web',attempts:[...(uploadAttempt?[uploadAttempt]:[]),{source:'cli',ok:false,error:primary.error},{source:'creator-web',ok:secondary.ok,error:secondary.error}]};
+    },async()=>{plan.watchGuard?.();if(plan.watch&&!plan.write)await plan.beforeRead?.(plan.watchSignal);plan.watchGuard?.();if(plan.write&&!plan.watchProbe)plan.watchDispatch?.();},plan.watchSignal,plan.write&&!plan.watchProbe?plan.watchSettled:undefined);
     lastResult={command:plan.command,at:new Date(now()).toISOString(),...redact(response,root)};
     if(response.error?.code==='AUTH_REQUIRED'){account={...account,phase:'expired',verified:false};revision++;plans.clear();}
     return lastResult;
@@ -221,7 +264,7 @@ export function makeOfficialCli({runtime,resource:injectedResource,runner=runOff
     if(creatorCommands.has(plan.command)){
       plan.preview['执行顺序']='先官方 CLI；明确拒绝后使用创作者网页。超时或结果不明不自动转交。';
       plan.preview['备用网页账号']=creatorAccount?creatorAccount.nickname+'（'+creatorAccount.uid+'）':'未核验；若 CLI 失败将要求先登录网页';
-      if(plan.command==='video upload')plan.preview['上传范围']='只上传，不发布；网页通道会保留编辑页，不保证已保存草稿。';
+      if(plan.command==='video upload')plan.preview['上传范围']='上传后自动公开发布；平台审核期间可能仅自己可见。结果不明时不会重发。';
     }
     expire();if(plans.size>8)plans.clear();
     const id=randomUUID(),expiresAt=now()+5*60*1000;
@@ -235,7 +278,72 @@ export function makeOfficialCli({runtime,resource:injectedResource,runner=runOff
     await accountStatus();if(account.openId!==plan.openId)throw Error('账号已变化，请重新确认。');
     return execute(plan,turn);
   }
-  return {catalog,resource,status,accountStatus,login,cancelLogin,logout,prepare,confirm,addFile,removeFile,
+  // Only the internal watcher can use its explicit subscription; manual writes still need a one-shot confirmation.
+  async function watchCliAccount(guard,signal){
+    const r=await call(['auth','status'],'',generation,undefined,guard,signal),a=r?.data;
+    if(r?.ok!==true||typeof a?.logged_in!=='boolean'||(a.logged_in&&!a.token_expired&&!a.open_id))throw issue('WATCH_ACCOUNT','无法核验 CLI 账号，请检查授权。');
+    return a.logged_in&&!a.token_expired?String(a.open_id):'';
+  }
+  async function watchIdentity(){
+    const openId=await watchCliAccount();
+    const web=await creatorControl('check');
+    if(web?.phase!=='verified'||!web.account?.uid)throw issue('WATCH_ACCOUNT','请先检查网页账号，再开启评论值守。');
+    return {uid:web.account.uid,nickname:web.account.nickname,openId};
+  }
+  async function watchCommand(command,fields,{binding,guard,source,cursor,signal,onDispatch,onSettled,waitCooldown,beforeRead}){
+    if(!['video list','comment list','comment reply-list','comment reply'].includes(command))throw Error('不支持的值守操作。');
+    guard();const turn=generation;
+    const openId=await watchCliAccount(guard,signal);guard();
+    if(openId!==binding.openId)throw issue('WATCH_ACCOUNT','CLI 账号已改变，请关闭后为新账号重新开启。');
+    const p=await build({command,fields});guard();
+    const key=JSON.stringify([openId,binding.uid]);
+    if(p.write&&source==='cli'&&watchPair!==key)throw issue('WATCH_ACCOUNT','尚未核验 CLI 与网页的作品归属，未发送。');
+    if(p.write&&watchPair===key){
+      let web;try{web=await creatorControl('check',beforeRead);}catch(e){if(e.code==='WATCH_READ_BUDGET')return {ok:false,source:'creator-web',error:{code:e.code,message:e.message,notDispatched:true}};throw e;}guard();
+      if(web?.phase!=='verified'||web.account?.uid!==binding.uid)throw issue('WATCH_ACCOUNT','网页账号与开启值守时不同，未发送。');
+    }
+    const result=await execute({...p,watch:true,watchDispatch:onDispatch,watchSettled:onSettled,waitCooldown,beforeRead,watchSignal:signal,watchGuard:guard,watchBinding:binding,watchSource:source,
+      watchProbe:p.write&&source==='creator-web'&&watchPair!==key,watchCursor:cursor,creatorAccount:{uid:binding.uid}},turn);
+    if(result.ok&&result.source==='cli'&&command!=='video list'&&watchPair!==key){
+      await watchCommand('video list',{count:'1'},{binding,guard,signal,beforeRead});
+      if(watchPair!==key)throw issue('WATCH_ACCOUNT','CLI 评论作者与网页账号未能关联，已暂停。');
+    }
+    return result;
+  }
+  // Hold the normal account operation lock for this whole read-only batch. Assess
+  // each CLI response independently. Only definite refusals reach a browser tab.
+  async function watchReadWindow(rows,{binding,guard,signal,beforeRead}){
+    if(!rows.length||rows.length>3||new Set(rows.map(w=>w.id)).size!==rows.length)throw Error('每个窗口最多检查三个不同作品。');
+    guard();const turn=generation;
+    if(await watchCliAccount(guard,signal)!==binding.openId)throw issue('WATCH_ACCOUNT','CLI 账号已变化，未读取。');
+    const plans=await Promise.all(rows.map(w=>build({command:'comment list',fields:{'video-id':w.id,'page-size':'30','page-token':w.cursor}})));
+    const result=await call(plans[0].args,'',turn,async(first,opSignal,file)=>{
+      const out=[],fallback=[];
+      for(let i=0;i<rows.length;i++){
+        guard();opSignal.throwIfAborted();
+        if(i){await beforeRead?.(opSignal);guard();opSignal.throwIfAborted();}
+        const r=i===0?first:await runner(file,plans[i].args,{env:officialEnvironment(root),cwd:root,signal:opSignal,timeout:90000});
+        if(!r?.ok&&rateLimited(r))throw issue('WATCH_RATE_LIMIT','平台要求限流，已暂停。');
+        if(canUseCreator('comment list',r))fallback.push(i);
+        else if(!r?.ok)throw issue(r?.error?.code||'WATCH_API',r?.error?.message||'官方评论查询未完成。');
+        else {if(!binding.openId)throw issue('WATCH_ACCOUNT','CLI 返回了未绑定账号的数据。');out[i]={...r,source:'cli'};}
+      }
+      if(fallback.length){
+        guard();opSignal.throwIfAborted();
+        const pages=await creator.readWindow(fallback.map(i=>plans[i].fields),{expectedAccount:{uid:binding.uid},signal:opSignal,guard,beforeRead});
+        for(let j=0;j<fallback.length;j++)out[fallback[j]]={...pages[j],source:'creator-web'};
+      }
+      return out;
+    },async()=>{guard();await beforeRead?.(signal);guard();},signal);
+    guard();
+    const key=JSON.stringify([binding.openId,binding.uid]);
+    if(result.some(r=>r.source==='cli')&&watchPair!==key){
+      await watchCommand('video list',{count:'1'},{binding,guard,signal,beforeRead});
+      if(watchPair!==key)throw issue('WATCH_ACCOUNT','无法确认 CLI 与网页的作品归属。');
+    }
+    return result;
+  }
+  return {catalog,resource,status,watchIdentity,watchCommand,watchReadWindow,releaseWatchWindow:()=>creator.releaseWatchWindow?.(),accountStatus,login,cancelLogin,logout,prepare,confirm,addFile,removeFile,
     async creatorLogin(){return creatorControl('openLogin');},
     async creatorCheck(){return creatorControl('check');},
     async creatorClose(){return creatorControl('close');},

@@ -5,8 +5,8 @@ export const settingsNavigation = [
     {key:'autonomy',label:'自主内容'},
     {key:'trial',label:'本机试播'}
   ]},
-  {key:'douyin',label:'抖音连接',children:[
-    {key:'official',label:'抖音cli'},
+  {key:'douyin',label:'抖音管理',children:[
+    {key:'official',label:'自动化设置'},
     {key:'video',label:'ai视频'}
   ]},
   {key:'settings',label:'设置',children:[

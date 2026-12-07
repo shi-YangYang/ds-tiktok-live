@@ -97,7 +97,7 @@
     },
     {
       "id": "video upload",
-      "label": "上传视频",
+      "label": "上传并公开发布",
       "group": "作品",
       "write": true,
       "fields": [
@@ -107,6 +107,12 @@
           "type": "file",
           "required": true,
           "fileType": "video"
+        },
+        {
+          "name": "title",
+          "label": "作品标题",
+          "type": "string",
+          "required": false
         }
       ],
       "raw": false,

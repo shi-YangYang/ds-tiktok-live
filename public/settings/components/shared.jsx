@@ -1,5 +1,6 @@
 import React from 'react';
-import { App, Form } from 'antd';
+import { App, Button, Form, Tooltip } from 'antd';
+import {CircleHelp} from 'lucide-react';
 
 export function Panel({title, action, children, className=''}) {
   return <section className={'panel '+className}>
@@ -11,6 +12,14 @@ export function SettingsForm({className='',children,...props}) {
 }
 export function Field({label, id, children, hint, className=''}) {
   return <Form.Item className={'field '+className} label={<span>{label}</span>} htmlFor={id} extra={hint}>{children}</Form.Item>;
+}
+export function HelpLabel({children,help}) {
+  return <span className="help-label">
+    <Tooltip title={help} trigger={['hover','focus','click']}>
+      <Button type="text" className="help-icon" aria-label={children+'说明'} icon={<CircleHelp aria-hidden="true"/>}/>
+    </Tooltip>
+    <span>{children}</span>
+  </span>;
 }
 export function useValidation() {
   const {message} = App.useApp();

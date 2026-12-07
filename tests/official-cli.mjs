@@ -22,6 +22,8 @@ async function runner(file,args,options){
   }
   if(args.join(' ')==='auth logout'){account='';return {ok:true};}
   if(args[0]==='user'&&args[1]==='profile')return {ok:true,data:prove?{user:{uid:'fixture-user',nickname:'测试用户'}}:{http_status:200}};
+  if(args[0]==='video'&&args[1]==='upload')return {ok:true,data:{data:{video:{video_id:'fixture-upload-id'},error_code:0}}};
+  if(args[0]==='video'&&args[1]==='publish')return {ok:true,data:{data:{item_id:'fixture-published-id',error_code:0}}};
   return {ok:true,data:{items:[{id:'1234567890123456789',text:'fixture result'}],access_token:'SECRET',http_responses:[{headers:{authorization:'SECRET'},data:{ok:1}}]}};
 }
 const cli=makeOfficialCli({runtime:temp,resource,runner,now:()=>clock});let server;
