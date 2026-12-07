@@ -69,5 +69,11 @@ try{
  assert.throws(()=>watchReceipt({ok:true,source:'cli',data:{}},work,fresh,'谢谢留言'),/回执/);
  assert.deepEqual(watchPage({ok:true,source:'cli',data:{err_no:0,data:{Cursor:0,HasMore:false,ItemIds:[],AwemeList:[],FilterReason:{}}}},'works'),{items:[],more:false,cursor:'0',source:'cli'});
  assert.throws(()=>watchPage({ok:true,source:'cli',data:{AwemeList:{},HasMore:false}},'works'),/格式/);
- console.log('PASS CLI AwemeList empty page recognized; malformed API schemas never pass as empty lists or verified writes');
+ const nested={ok:true,source:'cli',data:{err_no:0,data:{AwemeList:[{ItemInfo:{BaseInfo:{Id:work,CreateTime:1700000000,ItemTitle:'本人作品',Desc:'作品说明'}}}],HasMore:false,Cursor:1700000000000,ItemIds:[work]}}};
+ assert.deepEqual(watchPage(nested,'works'),{items:[{id:work,title:'本人作品',created:1700000000000}],more:false,cursor:'0',source:'cli'});
+ const next=structuredClone(nested);next.data.data.HasMore=true;delete next.data.data.Cursor;assert.equal(watchPage(next,'works').cursor,'1700000000000');
+ const missing=structuredClone(nested);delete missing.data.data.AwemeList[0].ItemInfo.BaseInfo.Id;assert.throws(()=>watchPage(missing,'works'),e=>e.code==='WATCH_SCHEMA');
+ const unsafe=structuredClone(nested);unsafe.data.data.AwemeList[0].ItemInfo.BaseInfo.Id=Number('7716054132037094698');assert.throws(()=>watchPage(unsafe,'works'),e=>e.code==='WATCH_SCHEMA');
+ assert.throws(()=>watchPage({ok:true,source:'cli',data:{AwemeList:[null],HasMore:false}},'works'),e=>e.code==='WATCH_SCHEMA');
+ console.log('PASS CLI nested ItemInfo.BaseInfo work ID/title/time and pagination; empty pages still valid, missing/unsafe IDs and unknown schemas still pause');
 }finally{await peer?.close();await watch.close();await cli.close();await rm(runtime,{recursive:true,force:true});}

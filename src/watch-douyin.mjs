@@ -19,9 +19,12 @@ export function watchPage(r,kind){
  const rows=works?(d.items??d.ItemList??d.VideoList??d.AwemeList??d.item_list??d.video_list??d.List??d.list):(d.items??d.CommentList??d.comment_list??d.comments??d.List??d.list);
  if(!Array.isArray(rows))throw schema();
  const items=rows.map(v=>{
-  const id=str(v.id??(works?(v.ItemId??v.ItemID??v.item_id??v.aweme_id):(v.CommentId??v.CommentID??v.comment_id??v.cid)));
+  if(!v||typeof v!=='object'||Array.isArray(v))throw schema();
+  // CLI 1.0.12 AwemeList wraps each work in ItemInfo.BaseInfo; web rows stay flat.
+  const info=works?v.ItemInfo?.BaseInfo:undefined;
+  const id=str(v.id??(works?(info?.Id??v.ItemId??v.ItemID??v.item_id??v.aweme_id):(v.CommentId??v.CommentID??v.comment_id??v.cid)));
   if(!numericId(id))throw schema();
-  if(works)return {id,title:String(v.title??v.Title??v.desc??'').slice(0,300),created:ms(v.createdAt??v.CreateTime??v.create_time??v.PublishTime)};
+  if(works)return {id,title:String(info?(info.ItemTitle||info.Desc||info.Caption||''):(v.title??v.Title??v.desc??'')).slice(0,300),created:ms(info?.CreateTime??v.createdAt??v.CreateTime??v.create_time??v.PublishTime)};
   const user=str(web?v.userId:(v.OpenId??v.open_id??v.User?.OpenId??v.user?.open_id??v.user_open_id)),created=ms(v.createdAt??v.CreateTime??v.create_time);
   const count=v.replyCount??v.ReplyCount??v.reply_count??v.reply_comment_total;
   return {id,user,created,text:typeof (v.text??v.Content??v.content??v.Text)==='string'?(v.text??v.Content??v.content??v.Text):'',count:Number.isSafeInteger(Number(count))&&count!=null?Number(count):null};
