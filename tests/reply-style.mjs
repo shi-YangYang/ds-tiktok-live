@@ -1,6 +1,6 @@
-import {assertGiftReply} from '../src/reply-quality.mjs';
+import {assertGiftReply} from '../src/model/reply-quality.mjs';
 import assert from 'node:assert/strict';
-import {replyMessages,replyEvidence,cleanAnswer} from '../src/reply-text.mjs';
+import {replyMessages,replyEvidence,cleanAnswer} from '../src/model/reply-text.mjs';
 import {developmentReply} from '../scripts/dev-trial-reply.mjs';
 
 const context={

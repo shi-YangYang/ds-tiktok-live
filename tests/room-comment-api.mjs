@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {makeRoomCommentAPI,makeMention} from '../src/room-comment-api.mjs';
+import {makeRoomCommentAPI,makeMention} from '../src/live/room-comment-api.mjs';
 
 const room='https://live.douyin.com/12345';
 const own='8888888888888888888',internalRoom='9999999999999999999';

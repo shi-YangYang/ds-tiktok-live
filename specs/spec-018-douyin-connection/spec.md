@@ -39,9 +39,9 @@
 
 ## 文件分工
 
-`src/video-agent.mjs` 管理工程与任务；`video-resource.mjs` 管理运行环境；`video-skills.mjs` 管理 Skill 数据；`video-files.mjs` 限定文件访问；`video-bridge.mjs` 代理工具与模型；`video-sdk-runner.mjs` 和 `video-plugin.mjs` 对接真实 SDK；`video-render.mjs` 渲染；`video-http.mjs` 提供本机设置接口。
+`src/video/video-agent.mjs` 管理工程与任务；`video-resource.mjs` 管理运行环境；`video-skills.mjs` 管理 Skill 数据；`video-files.mjs` 限定文件访问；`video-bridge.mjs` 代理工具与模型；`video-sdk-runner.mjs` 和 `video-plugin.mjs` 对接真实 SDK；`video-render.mjs` 渲染；`video-http.mjs` 提供本机设置接口。
 
-`public/settings/services/video.js` 管理前端服务状态；`components/AiVideo.jsx` 提供视频界面及资源行，工程、素材、成片和聊天分别封装在 `VideoProjectBar`、`VideoAssets`、`VideoOutputs`、`VideoChat` 中；`src/video-chat.mjs` 管理公开会话消息。沿用当前目录，不新增前后端框架。
+`public/settings/services/video.js` 管理前端服务状态；`components/AiVideo.jsx` 提供视频界面及资源行，工程、素材、成片和聊天分别封装在 `VideoProjectBar`、`VideoAssets`、`VideoOutputs`、`VideoChat` 中；`src/video/video-chat.mjs` 管理公开会话消息。沿用当前目录，不新增前后端框架。
 
 ## 验证与未覆盖项
 

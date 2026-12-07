@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {gzipSync} from 'node:zlib';
 import {WebSocketServer} from 'ws';
-import {makeDirectRoom} from '../src/room-direct.mjs';
+import {makeDirectRoom} from '../src/live/room-direct.mjs';
 
 const cat=(...bufs)=>Buffer.concat(bufs);
 function vint(value) {

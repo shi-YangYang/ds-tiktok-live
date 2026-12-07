@@ -3,8 +3,8 @@ import http from 'node:http';
 import {mkdtemp,rm,stat,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {makeConfiguredBrain} from '../src/model-settings.mjs';
-import {makeReplyRouter} from '../src/reply-router.mjs';
+import {makeConfiguredBrain} from '../src/model/model-settings.mjs';
+import {makeReplyRouter} from '../src/model/reply-router.mjs';
 
 const root=await mkdtemp(join(tmpdir(),'whalewave-model-')),file=join(root,'settings.json');
 const calls=[],key='fixture-key-only';

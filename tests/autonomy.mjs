@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {makeAutonomy} from '../src/autonomy.mjs';
-import {contentKey,nearRepeat} from '../src/content-repeat.mjs';
+import {makeAutonomy} from '../src/live/autonomy.mjs';
+import {contentKey,nearRepeat} from '../src/live/content-repeat.mjs';
 
 const root=mkdtempSync(join(tmpdir(),'ds-live-autonomy-'));
 let clock=0;

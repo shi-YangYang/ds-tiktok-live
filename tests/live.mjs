@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
-import { observeChat, chromePath } from '../src/room.mjs';
+import { observeChat, chromePath } from '../src/live/room.mjs';
 const base='http://127.0.0.1:'+(process.env.FISH_PORT||17871),dir=resolve(process.env.FISH_PREVIEW_DIR||'.runtime/preview');
 const initial=await (await fetch(base+'/api/state')).json();
 assert.equal(initial.room.phase,'local','运行试播测试前，请先断开真实直播间');

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,readFile,writeFile,rm,link,symlink} from 'node:fs/promises';
 import {homedir,tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {resolveWorkspace,runGeneralTool,readWorkspaceText,resolveWorkspaceDirectory} from '../src/general-files.mjs';
+import {resolveWorkspace,runGeneralTool,readWorkspaceText,resolveWorkspaceDirectory} from '../src/agent/general-files.mjs';
 
 const temp=await mkdtemp(join(tmpdir(),'ds-general-test-'));
 try{

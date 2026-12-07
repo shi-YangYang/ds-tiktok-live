@@ -1,7 +1,7 @@
 // Platform bootstrap responses are fixtures. fetchImpl never makes an HTTP request.
 import assert from 'node:assert/strict';
-import {resolveRoomSession} from '../src/room-session.mjs';
-import {roomURL} from '../src/room.mjs';
+import {resolveRoomSession} from '../src/live/room-session.mjs';
+import {roomURL} from '../src/live/room.mjs';
 const url=roomURL('12345'), signal=new AbortController().signal;
 const realId='9876543210123456789', guest='9007199254740999';
 const pushHost='webcast5-ws-web-lq.douyin.com';

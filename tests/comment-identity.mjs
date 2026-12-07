@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {makeCommentQueue} from '../src/comment-queue.mjs';
-import {makeGiftQueue} from '../src/gift-queue.mjs';
+import {makeCommentQueue} from '../src/live/comment-queue.mjs';
+import {makeGiftQueue} from '../src/live/gift-queue.mjs';
 const identity={userId:'9007199254740999',secUid:'sec_fixture',webcastUid:'webcast_fixture',roomSession:'connection-2',platformRoomId:'777'};
 const base={id:'77',user:'海盐',source:'douyin',room:'https://live.douyin.com/123',...identity};
 const comments=makeCommentQueue(()=>0),gifts=makeGiftQueue();

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {setTimeout as wait} from 'node:timers/promises';
-import {makeAccountRoom} from '../src/room-account.mjs';
+import {makeAccountRoom} from '../src/live/room-account.mjs';
 const roomUrl='https://live.douyin.com/123', socketUrl='wss://webcast.example.douyin.com/webcast/im/push/v2/';
 const cat=(...p)=>Buffer.concat(p), v=n=>{const out=[];for(;n>=128;n=Math.floor(n/128))out.push((n%128)+128);out.push(n);return Buffer.from(out);};
 const field=(k,b)=>{b=Buffer.from(b);return cat(v(k*8+2),v(b.length),b);};

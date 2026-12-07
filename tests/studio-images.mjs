@@ -5,9 +5,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {makeStudioAgent} from '../src/video-agent.mjs';
-import {videoRuntimePaths} from '../src/video-resource.mjs';
-import {studioAgentHttp} from '../src/studio-agent-http.mjs';
+import {makeStudioAgent} from '../src/video/video-agent.mjs';
+import {videoRuntimePaths} from '../src/video/video-resource.mjs';
+import {studioAgentHttp} from '../src/agent/studio-agent-http.mjs';
 import {createServer} from 'node:http';
 
 test('real Harness sends image blocks to the configured provider and restores session-owned images without exposing bytes in status', {skip:!process.env.DS_VIDEO_ENGINE,timeout:65000},async t=>{

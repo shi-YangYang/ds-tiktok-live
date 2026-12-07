@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
-import {resourceInventory} from '../src/resources.mjs';
+import {resourceInventory} from '../src/desktop/resources.mjs';
 const runtime=await mkdtemp(join(tmpdir(),'fish-resource-catalog-'));
 const add=async(file,bytes=0)=>{const p=join(runtime,file);await mkdir(dirname(p),{recursive:true});await writeFile(p,Buffer.alloc(bytes));};
 const scan=installing=>resourceInventory({base:runtime,runtime,weights:[['a.bin',{bytes:10}],['b.bin',{bytes:11}],['c.bin',{bytes:12}]],

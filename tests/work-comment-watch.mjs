@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {makeWorkCommentWatch} from '../src/work-comment-watch.mjs';
-import {makeOfficialCli} from '../src/official-cli.mjs';
-import {watchPage,watchReceipt} from '../src/watch-douyin.mjs';
+import {makeWorkCommentWatch} from '../src/douyin/work-comment-watch.mjs';
+import {makeOfficialCli} from '../src/douyin/official-cli.mjs';
+import {watchPage,watchReceipt} from '../src/douyin/watch-douyin.mjs';
 
 const runtime=await mkdtemp(join(tmpdir(),'ds-watch-')),uid='123456789001',work='123456789002',other='123456789003';
 let time=1700000000000,idx=0;const now=()=>time,api={uid,nickname:'测试工位'},posts=[],cliCalls=[],inputs=[],entries=[],ownerReplies=new Set();

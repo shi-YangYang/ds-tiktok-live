@@ -5,7 +5,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {videoRuntimePaths} from '../src/video-resource.mjs';
+import {videoRuntimePaths} from '../src/video/video-resource.mjs';
 import {songCheck} from '../.agents/skills/pixel-music-video/scripts/song.mjs';
 
 const cli=fileURLToPath(new URL('../.agents/skills/pixel-music-video/scripts/mv.mjs',import.meta.url));
@@ -106,7 +106,7 @@ test('原始署名与演唱分别绘制；实际片头调用、交接帧、选�
 });
 
 test('可选的匹配叠化混合前后实画但不叠歌词；首帧、中帧、末帧可重复寻址',{skip:!engine},async t=>{
-  const {findBrowser}=await import('../src/room.mjs'),executablePath=findBrowser();
+  const {findBrowser}=await import('../src/live/room.mjs'),executablePath=findBrowser();
   if(!executablePath){t.skip('requires Chrome/Edge for real compositor pixels');return;}
   const cwd=await mkdtemp(join(tmpdir(),'pixel-match-'));
   t.after(()=>rm(cwd,{recursive:true,force:true}));
@@ -151,7 +151,7 @@ test('可选的匹配叠化混合前后实画但不叠歌词；首帧、中帧�
 });
 
 test('pocket 人物由合成器实画：背景、演员、前景顺序固定，镜尾移位、叠化和原词可寻址',{skip:!engine},async t=>{
-  const {findBrowser}=await import('../src/room.mjs'),executablePath=findBrowser();
+  const {findBrowser}=await import('../src/live/room.mjs'),executablePath=findBrowser();
   if(!executablePath){t.skip('requires a real Chrome or Edge');return;}
   const cwd=await mkdtemp(join(tmpdir(),'pixel-pocket-'));t.after(()=>rm(cwd,{recursive:true,force:true}));
   const {ffmpeg,ffprobe}=videoRuntimePaths(engine);
@@ -206,7 +206,7 @@ test('pocket 人物由合成器实画：背景、演员、前景顺序固定，�
 });
 
 test('自有 PNG 场景和手持道具经过 story_compose 实画；断开原件仍可播放，重复与空行保留原 LRC 时序',{skip:!engine},async t=>{
-  const {findBrowser}=await import('../src/room.mjs'),executablePath=findBrowser();
+  const {findBrowser}=await import('../src/live/room.mjs'),executablePath=findBrowser();
   if(!executablePath){t.skip('requires Chrome/Edge to check real PNG pixels');return;}
   const {chromium}=await import('playwright-core'),{pathToFileURL}=await import('node:url');
   const {mkdir,readFile,rename,readdir}=await import('node:fs/promises');

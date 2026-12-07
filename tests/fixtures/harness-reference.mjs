@@ -4,8 +4,8 @@ import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {videoEnvironment,videoRuntimePaths} from '../../src/video-resource.mjs';
-import {makeVideoBridge} from '../../src/video-bridge.mjs';
+import {videoEnvironment,videoRuntimePaths} from '../../src/video/video-resource.mjs';
+import {makeVideoBridge} from '../../src/video/video-bridge.mjs';
 
 export async function officialSdkTools(engine){
   const home=await mkdtemp(join(tmpdir(),'dsh-registry-reference-')),cwd=join(home,'project'),paths=videoRuntimePaths(engine);

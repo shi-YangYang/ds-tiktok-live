@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {makeDeskStory} from '../src/desk-story.mjs';
+import {makeDeskStory} from '../src/live/desk-story.mjs';
 
 const dir=mkdtempSync(join(tmpdir(),'desk-story-'));
 function fixture(name,random=()=>0){

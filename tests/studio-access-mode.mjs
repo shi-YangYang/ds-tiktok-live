@@ -4,13 +4,13 @@ import {mkdtemp,mkdir,readFile,writeFile,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
-import {studioAgentHttp} from '../src/studio-agent-http.mjs';
+import {studioAgentHttp} from '../src/agent/studio-agent-http.mjs';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {makeStudioAgent} from '../src/video-agent.mjs';
-import {makeStudioTools} from '../src/studio-tools.mjs';
-import {makeAutonomy} from '../src/autonomy.mjs';
-import {videoRuntimePaths} from '../src/video-resource.mjs';
+import {makeStudioAgent} from '../src/video/video-agent.mjs';
+import {makeStudioTools} from '../src/agent/studio-tools.mjs';
+import {makeAutonomy} from '../src/live/autonomy.mjs';
+import {videoRuntimePaths} from '../src/video/video-resource.mjs';
 
 test('one resumed Harness session enforces native workspace access and ds-live confirmations',
   {skip:!process.env.DS_VIDEO_ENGINE,timeout:90000},async t=>{

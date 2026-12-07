@@ -7,9 +7,9 @@ import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {EventEmitter} from 'node:events';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {makeDirectLogin} from '../src/direct-login.mjs';
-import {localSessionState} from '../src/direct-session-state.mjs';
-import {monitorProfile} from '../src/monitor-profile.mjs';
+import {makeDirectLogin} from '../src/browser/direct-login.mjs';
+import {localSessionState} from '../src/browser/direct-session-state.mjs';
+import {monitorProfile} from '../src/browser/monitor-profile.mjs';
 
 const root=await mkdtemp(join(tmpdir(),'ds-official-account-')),profile=join(root,'direct-official-browser','profile');
 const dir=join(profile,'Default','Network'),file=join(dir,'Cookies'),account='https://www.douyin.com/aweme/v1/web/user/profile/self/';

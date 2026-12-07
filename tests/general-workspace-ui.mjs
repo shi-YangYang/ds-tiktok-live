@@ -7,8 +7,8 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
-import {DSH_VERSION} from '../src/video-resource.mjs';
-import {findBrowser} from '../src/room.mjs';
+import {DSH_VERSION} from '../src/video/video-resource.mjs';
+import {findBrowser} from '../src/live/room.mjs';
 
 test('all sessions expose the same native and ds-live tools before the first turn; folders only set the workspace', {timeout:65000},async()=>{
   const root=fileURLToPath(new URL('../',import.meta.url));

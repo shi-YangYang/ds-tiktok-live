@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium} from 'playwright-core';
-import {makeRoom} from '../src/room.mjs';
+import {makeRoom} from '../src/live/room.mjs';
 
 const paths=[],closed=[],chats=[],gifts=[];
 let page, releaseLaunch, launchStarted;

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm,symlink,rename} from 'node:fs/promises';import {join} from 'node:path';import {tmpdir} from 'node:os';
-import {makeStudioAgent} from '../src/video-agent.mjs';
+import {makeStudioAgent} from '../src/video/video-agent.mjs';
 test('pin survives restart; @ uses only the retained work directory; deleting chat preserves external files',async t=>{
  const temp=await mkdtemp(join(tmpdir(),'ds-ws-')),runtime=join(temp,'runtime'),path=join(temp,'chosen'),privateText='never in results';
  await mkdir(join(path,'src','ui'),{recursive:true});await writeFile(join(path,'src','ui','tide.ts'),'example = 42');await writeFile(join(path,'src','password.key'),privateText);await writeFile(join(path,'.env'),privateText);await writeFile(join(path,'cover.png'),Buffer.from([0,255,16]));

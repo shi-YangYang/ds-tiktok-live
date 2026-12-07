@@ -53,15 +53,15 @@ try{
   await symlink(join(source,'node_modules'),join(app,'node_modules'),'dir');
   await mkdir(runtime);
   await writeFile(join(runtime,'model-settings.json'),JSON.stringify({mode:'api',baseUrl:'http://127.0.0.1:'+model.address().port,model:'fixture',apiKey:'fixture-only',verified:true}));
-  await writeFile(join(app,'src/voice.mjs'),`
+  await writeFile(join(app,'src/voice/voice.mjs'),`
     const wave=()=>{const b=Buffer.alloc(44+24000*2*1.2);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(24000,24);b.writeUInt32LE(48000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(b.length-44,40);return b;};
     export const voiceEnvReady=()=>true;
     export const wavDuration=()=>1200;
     export function makeGentleVoice(){return {state:{phase:'ready',voice:{candidate:'fixture'}},warm:async()=>{},close(){},async speak(){return {buffer:wave(),duration:1200,voice:{candidate:'fixture'},computeMs:0};}};}
   `);
-  await writeFile(join(app,'src/resources.mjs'),'export const resourceInventory=async()=>({actor:true,voiceInstalled:true,browser:true});');
-  await writeFile(join(app,'src/direct-login.mjs'),'export const makeDirectLogin=()=>({});');
-  await writeFile(join(app,'src/room.mjs'),`
+  await writeFile(join(app,'src/desktop/resources.mjs'),'export const resourceInventory=async()=>({actor:true,voiceInstalled:true,browser:true});');
+  await writeFile(join(app,'src/browser/direct-login.mjs'),'export const makeDirectLogin=()=>({});');
+  await writeFile(join(app,'src/live/room.mjs'),`
     export const roomURL=x=>new URL(x).href;
     export const findBrowser=()=>'/fixture/browser';
     export function makeRoom(runtime,changed){let state={phase:'local',mode:'web',url:'',received:0};return {get state(){return state;},async connect(url,mode){state={...state,url,mode,phase:'watching'};changed();},async disconnect(){state={...state,phase:'local',url:''};changed();},recheckLogin(){return false;}};}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {setImmediate as tick} from 'node:timers/promises';
-import {makeDesktopSetup} from '../src/desktop-setup.mjs';
+import {makeDesktopSetup} from '../src/desktop/desktop-setup.mjs';
 
 const files={voiceInstalled:false};
 let releaseVoice,voiceLoads=0;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { makeGiftRules } from '../src/gift-rules.mjs';
-import { wavDuration } from '../src/voice.mjs';
+import { makeGiftRules } from '../src/live/gift-rules.mjs';
+import { wavDuration } from '../src/voice/voice.mjs';
 
 const store=makeGiftRules();
 const expected=[

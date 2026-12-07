@@ -4,11 +4,11 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
-import {makeConfiguredBrain,automatedPrompt} from '../src/model-settings.mjs';
-import {makeVideoAgent,makeStudioAgent} from '../src/video-agent.mjs';
-import {DSH_VERSION,videoRuntimePaths} from '../src/video-resource.mjs';
-import {modelAttribution} from '../src/model-attribution.mjs';
-import {providers} from '../src/model-providers.mjs';
+import {makeConfiguredBrain,automatedPrompt} from '../src/model/model-settings.mjs';
+import {makeVideoAgent,makeStudioAgent} from '../src/video/video-agent.mjs';
+import {DSH_VERSION,videoRuntimePaths} from '../src/video/video-resource.mjs';
+import {modelAttribution} from '../src/model/model-attribution.mjs';
+import {providers} from '../src/model/model-providers.mjs';
 
 const router='https://openrouter.ai/api/v1',go='https://opencode.ai/inference/go/openai/v1';
 const harnessUa='deepseek-harness/'+DSH_VERSION+' (+https://github.com/deepseek-ai/deepseek-harness)';

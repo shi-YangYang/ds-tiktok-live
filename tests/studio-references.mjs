@@ -6,8 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
-import {makeStudioAgent} from '../src/video-agent.mjs';
-import {studioAgentHttp} from '../src/studio-agent-http.mjs';
+import {makeStudioAgent} from '../src/video/video-agent.mjs';
+import {studioAgentHttp} from '../src/agent/studio-agent-http.mjs';
 
 test('cross-session @ searches public records and previews a single selected item without model calls',async t=>{
   const runtime=await mkdtemp(join(tmpdir(),'studio-mentions-')),other=randomUUID(),current=randomUUID(),sessionRoot=join(runtime,'studio-agent','sessions');

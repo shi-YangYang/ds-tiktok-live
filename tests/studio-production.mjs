@@ -4,9 +4,9 @@ import {mkdtemp,readFile,copyFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {makeStudioAgent} from '../src/video-agent.mjs';
-import {makeStudioTools} from '../src/studio-tools.mjs';
-import {videoRuntimePaths} from '../src/video-resource.mjs';
+import {makeStudioAgent} from '../src/video/video-agent.mjs';
+import {makeStudioTools} from '../src/agent/studio-tools.mjs';
+import {videoRuntimePaths} from '../src/video/video-resource.mjs';
 const engine=process.env.DS_VIDEO_ENGINE;
 
 test('default chat can prepare a file and register an actual local video with the production tools',{skip:!engine,timeout:55000},async t=>{

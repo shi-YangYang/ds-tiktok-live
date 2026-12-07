@@ -6,8 +6,8 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright-core';
-import {prepareBackgroundPage} from '../src/background-browser.mjs';
-import {findBrowser} from '../src/room.mjs';
+import {prepareBackgroundPage} from '../src/browser/background-browser.mjs';
+import {findBrowser} from '../src/live/room.mjs';
 
 const requests=[];
 const server=createServer((request,response)=>{

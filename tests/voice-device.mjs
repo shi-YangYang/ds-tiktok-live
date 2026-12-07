@@ -3,8 +3,8 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {setImmediate as tick} from 'node:timers/promises';
-import {voiceSession} from '../src/voice-session.mjs';
-import {deviceSettings} from '../src/voice.mjs';
+import {voiceSession} from '../src/voice/voice-session.mjs';
+import {deviceSettings} from '../src/voice/voice.mjs';
 
 const next=Promise.withResolvers.bind(Promise);
 const deviceError=()=>Object.assign(Error('GPU kernel unavailable'),{deviceFailure:true});

@@ -1,19 +1,87 @@
 # 技术与目录
 
-| 位置 | 负责什么 |
+ds-live 由 Node.js 本机服务、React 设置页和 Tauri 桌面壳组成。文字生成调用云端 API，语音由本机常驻 Python 进程运行 FeiyuVoice-CosyVoice3；舞台使用 Canvas 2D 与 Web Audio，不加载设置页组件库。
+
+## 工程分层
+
+| 分类 | 位置 | 职责 |
+| --- | --- | --- |
+| 服务组装 | `server.mjs` | HTTP、SSE、直播消息调度、临时音频与业务模块组装 |
+| 后端领域 | `src/` | 按下表分类的 Node.js 模块 |
+| 舞台展示 | `public/` | 舞台页面、渲染器和播放；`assets/` 为运行素材 |
+| 设置界面 | `public/settings/` | `Studio.jsx` 组装导航，React、Ant Design、beUI 实现控制界面 |
+| 原生桌面 | `src-tauri/` | Rust 窗口、服务生命周期、WebView 和安装包配置 |
+| 工具脚本 | `scripts/` | 启动、构建、安装、Python 语音服务与打包 |
+| 测试 | `tests/` | 文件名对应业务模块的定向检查，保留命令入口 |
+| 可执行 Skill | `.agents/skills/` | 像素 MV 指令、参考、脚本与素材，区别于项目治理 |
+| 品牌与演示 | `packaging/`、`preview/` | 安装器素材、截图、录屏与演示媒体 |
+| 项目治理 | `AGENTS.md`、`constitution/`、`specs/`、`.ai/` | 开发约定、目标、架构、需求、规则与决策，不放业务实现 |
+
+保留现有顶层目录，不增加重复的 `frontend/`、`backend/` 或 `apps/`。源码分类不改变页面 URL、API、配置格式或用户数据位置。
+
+## 后端模块归属
+
+| 目录 | 主要模块 | 职责 |
+| --- | --- | --- |
+| `src/live/` | `room*`、`comment-*`、`gift-*`、`live-context`、`autonomy`、`shift`、`desk-story`、`content-repeat` | 直播采集、队列、文字发送、本场上下文、工位演出与自主内容 |
+| `src/browser/` | `shared-browser`、`monitor-profile`、`background-browser`、`direct-*` | 浏览器生命周期、后台模式、共享登录与账号检查 |
+| `src/douyin/` | `official-cli*`、`creator-*`、`watch-douyin`、`work-comment-watch`、`automation-context` | CLI、网页备用、作品与评论、值守及独立提示词 |
+| `src/model/` | `model-*`、`reply-*` | 模型配置、服务商、推理档位、回复提示与质量判断 |
+| `src/voice/` | `voice*`、`source-voice-install` | 语音进程、计算设备、声音资源安装与合成 |
+| `src/agent/` | `studio-*`、`general-*` | 工作区、权限、文件工具、扩展、轨迹及会话管理 |
+| `src/video/` | `video-*` | 视频工程、素材、渲染、Skill/MCP、模型桥接与 SDK 子进程 |
+| `src/desktop/` | `desktop-setup`、`resources`、`prune-legacy-chat` | 启动就绪、资源清单与旧版清理 |
+| `src/gift-lines/` | `manifest.json`、录音 | 随包固定礼物语音，不是业务模块 |
+
+`video/video-agent.mjs` 仍是视频与智能体共用的任务引擎，分别导出 `makeVideoAgent` 和 `makeStudioAgent`；不因目录整理拆分实现。跨领域使用显式相对导入，不增加旧路径转发文件。
+
+直播与作品操作各租用共享浏览器中的独立页面，CLI 授权独立。直播上下文只保留本场互动，作品自动回复只使用 system prompt 与当前评论，智能体保留自己的会话历史。
+
+## 设置组件归属
+
+`public/settings/components/` 按页面分类：
+
+| 子目录 | 内容 |
 | --- | --- |
-| `server.mjs` | Node.js HTTP 服务（默认 `127.0.0.1:17871`）；静态资源白名单、队列、SSE 状态与临时 WAV。新增网页资源须确认路由可达。 |
-| `public/` | 舞台使用 Canvas 2D 与 Web Audio；`work-whale.js` 驱动默认角色，`avatar.js` 对应可选旧皮肤。导播台用同一舞台做静音监看。 |
-| `public/settings/` | `app.js` 组装页面，`components/` 放直播间、试播、模型等业务组件，`services/` 放接口、状态和桌面窗口桥接，`theme.css` 统一主题。React、Ant Design、beUI 控件由 esbuild 打入本地 `bundle/`，舞台不加载它们。 |
-| `src-tauri/` | Tauri 负责设置和舞台窗口、私有回环服务及退出清理。开发从工作区运行；Windows x64 与 macOS arm64 安装包自带对应架构的 Node 和 Python。 |
-| `src/room.mjs` | 网页监控打开可见浏览器；后台监控无窗口。两者共用专用浏览器资料。网页模式读取新增 DOM；后台通过 `src/background-browser.mjs` 启动无窗口浏览器并兼容官网桌面请求标识，由 `src/room-stream-observer.mjs` 读取该页面自然建立的 WebSocket 入站消息；点赞不入队，验证、拒绝和下播时停止。 |
-| `src/comment-replies.mjs`、`src/room-comment-api.mjs` | 本场可选文字回复：回答生成后即进入独立发送队列，不等待语音合成或播放，通过当前房间的官网评论接口原生提及观众；串行发送，至少间隔 3 秒，去重，换房取消，结果不明不重发。凭据不离开专用浏览器，不操作评论输入框。 |
-| `src/live-context.mjs` | 本场 JSONL 只记录互动和已播回复；Node 内置 SQLite 索引按昵称和最近事件检索，不保存第二份正文。换房、退出销毁这一场，意外中止下次启动清理。 |
-| `src/resources.mjs`、`src/source-voice-install.mjs` | 资源中心按发行清单检查模型文件与推理组件；源码版调用项目安装器，Windows 安装版保留内置 Python 和原生安装流程；Mac 安装版用包内 Python 安装到用户数据目录。 |
-| `src/model-settings.mjs`、`src/voice.mjs` | 文字回复只调用所配置的云端 API；通过本机常驻 Python 进程合成 FeiyuVoice 温柔 C3、N10 参考音。先得到完整音频，再由舞台播放。 |
-| `scripts/`、`.runtime/` | 前者是安装与启动工具；后者是本机生成或下载的资产及浏览器配置，不入版本库。 |
-| `tests/live.mjs`、`preview/` | 前者使用房间 DOM 样本及真实本机回复、播音；后者存放展示素材，不是运行依赖。 |
+| `live/` | `Room`、`Trial`、`Autonomy`、`Stage` |
+| `douyin/` | `OfficialCli`、`OfficialSchema`、`CommentWatch`、`Knowledge` |
+| `agent/` | `AgentWorkspace`、`Harness*` 及专用样式 |
+| `video/` | `AiVideo`、`Video*` 工程与素材组件 |
+| `settings/` | `ReplyModel`、`Resources`、`ComputeResources` |
+| `shared/` | 通用表单、提示、面板及 `ResourceSection` |
 
-源码开发使用 Node.js 22.17+、Rust 与系统 WebView；本地语音推理使用 Python 3.11/3.12。执行 `npm run dev` 进入原生直播设置，开发服务使用空闲端口和源码资源目录。执行 `npm run main` 则启动固定地址的服务，适合 OBS 浏览器源。设置资源在启动或打包时编译，不向 CDN 请求脚本与样式。
+`services/` 保留接口、状态和桌面桥接；`vendor/` 保留第三方组件及授权；`theme.css` 是设置页主题。`scripts/build-settings.mjs` 输出到 `public/settings/bundle/`，舞台仍使用原渲染器。
 
-`npm run desktop:build:windows`（兼容 `desktop:build`）生成 Windows x64 安装包；`desktop:build:mac` 生成 Apple 芯片 Mac DMG；`desktop:build:all` 在 Apple 芯片 Mac 上顺序构建两种包。两种监控模式均使用本机 Edge 或 Chrome。安装和启动命令见根 README。
+## 生成文件与用户数据
+
+以下位置均由 `.gitignore` 排除，不随源码重排：
+
+| 位置 | 内容 |
+| --- | --- |
+| `.runtime/` | 源码运行时模型、声音缓存、账号、会话、工程与日志 |
+| `node_modules/` | npm 依赖，由锁文件安装 |
+| `public/settings/bundle/` | 设置页构建产物 |
+| `src-tauri/target/`、`src-tauri/gen/` | Rust 构建和生成文件 |
+| `src-tauri/resources/service*/` | 打包暂存的本机服务 |
+| `dist/` | 安装包与 SHA256 文件 |
+
+安装版使用系统用户的应用数据目录，资源中心可查看位置。
+
+## 环境与命令
+
+应用服务需要 Node.js 22.17+；桌面使用 Rust、Tauri 2 和系统 WebView，支持 Windows x64 与 macOS arm64。语音使用 Python 3.11/3.12，安装版附带私有环境。DSH 使用独立 Node 24，不替换应用服务的 Node。
+
+| 命令 | 用途 |
+| --- | --- |
+| `npm ci` | 安装锁定依赖 |
+| `npm run dev` | 原生开发窗口、空闲端口服务；组件自动编译，后端改动需重启 |
+| `npm run main` | 固定端口服务，默认 17871，适合 OBS |
+| `npm run build:settings` | 构建设置页 |
+| `npm run setup:voice` | 安装温柔声库 |
+| `node tests/<模块>.mjs` | 定向检查，先确认测试是否需要真实服务 |
+| `npm run test:live` | 本机 DOM 与真实回复/播音链路，需要空闲服务与对应资源 |
+| `npm run desktop:build:windows` | Windows x64 包；`desktop:build` 是别名 |
+| `npm run desktop:build:mac` | Apple 芯片 DMG |
+| `npm run desktop:build:all` | 在 Apple 芯片 Mac 上依次构建两种包 |
+
+没有通用 `test`、`lint` 或 `typecheck` npm 脚本。按改动选择已有检查，安装与使用见双语 README。

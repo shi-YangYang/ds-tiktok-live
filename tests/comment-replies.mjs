@@ -1,6 +1,6 @@
 // No browser/account/network: answer readiness releases the queue at the current clock tick.
 import assert from 'node:assert/strict';
-import {makeCommentReplies} from '../src/comment-replies.mjs';
+import {makeCommentReplies} from '../src/live/comment-replies.mjs';
 const tick=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 const defer=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 function fixture({send,maxPending}={}){

@@ -7,9 +7,9 @@ import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
-import {videoEnvironment,videoRuntimePaths} from '../src/video-resource.mjs';
-import {makeVideoBridge} from '../src/video-bridge.mjs';
-import {studioNativeDisabled} from '../src/studio-native.mjs';
+import {videoEnvironment,videoRuntimePaths} from '../src/video/video-resource.mjs';
+import {makeVideoBridge} from '../src/video/video-bridge.mjs';
+import {studioNativeDisabled} from '../src/agent/studio-native.mjs';
 
 test('native SDK question answer and denied shell escalation use the real worker interaction channel',
   {skip:!process.env.DS_VIDEO_ENGINE,timeout:70000},async t=>{
@@ -37,7 +37,7 @@ test('native SDK question answer and denied shell escalation use the real worker
       ...studioNativeDisabled.map(id=>({id,disabled:true})),
       {id:'llm-pi-ai',config:{providers:{'ds-live':{api:'openai-completions',apiKeyEnv:'DS_LIVE_MODEL_TOKEN',baseURL:bridge.url+'/model/v1',models:[{id:'fixture',input:['text']}],retryPolicy:{mode:'normal',maxRetries:0}}}}}
     ]));
-    const child=spawn(paths.node,[fileURLToPath(new URL('../src/video-sdk-runner.mjs',import.meta.url))],{cwd:project,env,windowsHide:true,stdio:['pipe','pipe','pipe']});
+    const child=spawn(paths.node,[fileURLToPath(new URL('../src/video/video-sdk-runner.mjs',import.meta.url))],{cwd:project,env,windowsHide:true,stdio:['pipe','pipe','pipe']});
     const events=[];let result,error='';
     child.stderr.on('data',b=>{error=(error+b).slice(-2000);});
     createInterface({input:child.stdout}).on('line',line=>{

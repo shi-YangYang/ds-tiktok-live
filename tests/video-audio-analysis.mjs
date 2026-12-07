@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {analyzeVideoAudio} from '../src/video-audio-analysis.mjs';
-import {videoRuntimePaths} from '../src/video-resource.mjs';
+import {analyzeVideoAudio} from '../src/video/video-audio-analysis.mjs';
+import {videoRuntimePaths} from '../src/video/video-resource.mjs';
 
 const duration = 4, sampleRate = 16_000, engine = process.env.DS_VIDEO_ENGINE;
 // A 55 ms decaying sine is an easily localized onset, not a beat or a song.

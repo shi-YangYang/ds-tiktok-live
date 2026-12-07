@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,readdirSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {makeLiveContext} from '../src/live-context.mjs';
-import {replyMessages} from '../src/reply-text.mjs';
+import {makeLiveContext} from '../src/live/live-context.mjs';
+import {replyMessages} from '../src/model/reply-text.mjs';
 import {developmentReply} from '../scripts/dev-trial-reply.mjs';
 
 const root=mkdtempSync(join(tmpdir(),'whale-lookback-'));

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {makeStudioAgent} from '../src/video-agent.mjs';
-import {videoRuntimePaths} from '../src/video-resource.mjs';
+import {makeStudioAgent} from '../src/video/video-agent.mjs';
+import {videoRuntimePaths} from '../src/video/video-resource.mjs';
 
 const wait=async fn=>{const end=Date.now()+30000;while(Date.now()<end){const result=await fn();if(result)return result;await new Promise(ok=>setTimeout(ok,35));}throw Error('Timed out waiting for local Harness transition');};
 test('live Harness receives steering in the same native turn; next turns are editable FIFO and stop discards pending input',

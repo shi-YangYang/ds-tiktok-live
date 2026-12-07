@@ -10,9 +10,9 @@
 - 玩法不新增云端请求、语音生成或礼物诱导；当前剧情事实可进入既有回答上下文，让角色正确回应工位问题。
 
 ## 实施与检查
-- src/desk-story.mjs 和 tests/desk-story.mjs：独立状态机、存档、暂停/换日、分支与任务完成。
+- src/live/desk-story.mjs 和 tests/desk-story.mjs：独立状态机、存档、暂停/换日、分支与任务完成。
 - public/art.js、public/stage.js、public/stage.html：顶部层级、巡岗提示、显示器任务页、复用现有动作。
-- server.mjs、src/reply-text.mjs：共享状态发布、暂停与回答事实输入，不改消息队列。
+- server.mjs、src/model/reply-text.mjs：共享状态发布、暂停与回答事实输入，不改消息队列。
 - README.md / README.zh-CN.md 同步玩法用法；specs/README.md 加入口。
 - S2：只跑受影响状态与服务/渲染检查，真实浏览器检查1080×1920和390×844、预警/装忙/结果/任务完成、回复期间保持原优先级。没有音频机制改动，不跑完整测试或付费模型。
 

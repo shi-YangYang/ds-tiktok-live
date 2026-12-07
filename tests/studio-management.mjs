@@ -4,9 +4,9 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import http from 'node:http';
-import {makeStudioManagement} from '../src/studio-management.mjs';
-import {makeStudioAgent} from '../src/video-agent.mjs';
-import {videoRuntimePaths} from '../src/video-resource.mjs';
+import {makeStudioManagement} from '../src/agent/studio-management.mjs';
+import {makeStudioAgent} from '../src/video/video-agent.mjs';
+import {videoRuntimePaths} from '../src/video/video-resource.mjs';
 
 test('automation: explicit per-task consent, local-only tools, isolated model result, no restart replay',async()=>{
   const runtime=await mkdtemp(join(tmpdir(),'ds-settings-')),requests=[],reads=[];

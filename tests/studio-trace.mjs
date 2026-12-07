@@ -4,8 +4,8 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {makeStudioAgent} from '../src/video-agent.mjs';
-import {videoRuntimePaths} from '../src/video-resource.mjs';
+import {makeStudioAgent} from '../src/video/video-agent.mjs';
+import {videoRuntimePaths} from '../src/video/video-resource.mjs';
 
 test('real SDK publishes a child tree, timed steps and per-run provider usage; missing counters remain unknown',
   {skip:!process.env.DS_VIDEO_ENGINE,timeout:65000},async t=>{

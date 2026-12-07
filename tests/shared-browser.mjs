@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';import {tmpdir} from 'node:os';
-import {makeSharedBrowser} from '../src/shared-browser.mjs';
-import {makeCreatorWeb} from '../src/creator-web.mjs';
-import {monitorProfile} from '../src/monitor-profile.mjs';
+import {makeSharedBrowser} from '../src/browser/shared-browser.mjs';
+import {makeCreatorWeb} from '../src/douyin/creator-web.mjs';
+import {monitorProfile} from '../src/browser/monitor-profile.mjs';
 const tick=()=>new Promise(r=>setImmediate(r));
 class Page extends EventEmitter{
  closed=false;address='about:blank';

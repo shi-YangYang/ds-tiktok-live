@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {makeOfficialCli,canUseCreator} from '../src/official-cli.mjs';
-import {creatorIdentity,creatorItems,commentItems,replyReceipt,recoverReply,parseWebJSON,makeCreatorWeb,embeddedReplies,settleReply} from '../src/creator-web.mjs';
+import {makeOfficialCli,canUseCreator} from '../src/douyin/official-cli.mjs';
+import {creatorIdentity,creatorItems,commentItems,replyReceipt,recoverReply,parseWebJSON,makeCreatorWeb,embeddedReplies,settleReply} from '../src/douyin/creator-web.mjs';
 const down={ok:false,error:{code:'API_ERROR',message:'err_no=28001056 message=该能力API已下线',http_status:200}};
 assert(canUseCreator('video upload',down));assert(canUseCreator('comment reply',down));
 assert(!canUseCreator('video publish',down));assert(!canUseCreator('avatar create',down));

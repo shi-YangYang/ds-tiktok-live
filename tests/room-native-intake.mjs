@@ -8,7 +8,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {runInNewContext} from 'node:vm';
 
 const source=resolve(process.argv[2]||join(dirname(fileURLToPath(import.meta.url)),'../src'));
-const {makeRoom}=await import(pathToFileURL(join(source,'room.mjs')).href);
+const {makeRoom}=await import(pathToFileURL(join(source,'live/room.mjs')).href);
 const roomURL='https://live.douyin.com/123456789';
 const streamURL='wss://webcast3-ws-web-lq.douyin.com/webcast/im/push/v2/';
 const cat=(...parts)=>Buffer.concat(parts);

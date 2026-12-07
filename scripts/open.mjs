@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdir } from 'node:fs/promises';
-import { chromePath } from '../src/room.mjs';
+import { chromePath } from '../src/live/room.mjs';
 const profile=fileURLToPath(new URL('../.runtime/stage-profile/',import.meta.url));
 await mkdir(profile,{recursive:true});
 const base='http://127.0.0.1:'+(process.env.FISH_PORT||17871);

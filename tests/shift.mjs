@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {makeShift} from '../src/shift.mjs';
+import {makeShift} from '../src/live/shift.mjs';
 const dir=mkdtempSync(join(tmpdir(),'desk-clock-')), file=join(dir,'shift.json');
 try {
  let now=new Date(2026,11,1,17).getTime(), engine=makeShift(file,()=>now);

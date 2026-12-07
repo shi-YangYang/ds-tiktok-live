@@ -8,12 +8,12 @@ import http from 'node:http';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {chromium} from 'playwright-core';
-import {findBrowser} from '../src/room.mjs';
-import {DSH_VERSION} from '../src/video-resource.mjs';
+import {findBrowser} from '../src/live/room.mjs';
+import {DSH_VERSION} from '../src/video/video-resource.mjs';
 import {officialSdkTools} from './fixtures/harness-reference.mjs';
-import {studioCatalogue} from '../src/studio-capabilities.mjs';
-import {makeStudioTools} from '../src/studio-tools.mjs';
-import {makeAutonomy} from '../src/autonomy.mjs';
+import {studioCatalogue} from '../src/agent/studio-capabilities.mjs';
+import {makeStudioTools} from '../src/agent/studio-tools.mjs';
+import {makeAutonomy} from '../src/live/autonomy.mjs';
 import {settingsNavigation} from '../public/settings/services/navigation.js';
 
 const root=dirname(dirname(fileURLToPath(import.meta.url))),engine=process.env.DS_VIDEO_ENGINE,delay=ms=>new Promise(r=>setTimeout(r,ms));

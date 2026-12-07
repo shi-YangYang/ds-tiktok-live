@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {lrcCues,compareLrc} from '../src/video-lrc-source.mjs';
+import {lrcCues,compareLrc} from '../src/video/video-lrc-source.mjs';
 
 const microlrc=Buffer.from('[ar:测试作者]\n[00:00.20][00:01.20]灯亮了\n[00:00.55]灯转身\n[00:01.00]\n[00:01.50]\n');
 const span={sourceIn:0,sourceOut:2};
@@ -48,7 +48,7 @@ test('同一份 LRC 的编码方式不应改变字幕：UTF-8 BOM、UTF-16LE BOM
 
 test('发布在 Skill 中的 LRC 规则与宿主逐字相同',async()=>{
   const {readFile}=await import('node:fs/promises');
-  const files=['../src/video-lrc-source.mjs','../.agents/skills/pixel-music-video/scripts/lrc-source.mjs'];
+  const files=['../src/video/video-lrc-source.mjs','../.agents/skills/pixel-music-video/scripts/lrc-source.mjs'];
   const [host,skill]=await Promise.all(files.map(p=>readFile(new URL(p,import.meta.url))));
   assert(host.equals(skill),'修改 LRC 规则时请同时更新宿主与可移植 Skill。');
 });

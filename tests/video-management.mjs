@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,writeFile,mkdir,rm,readdir,symlink,access} from 'node:fs/promises';
 import {join} from 'node:path';import {tmpdir} from 'node:os';
-import {makeVideoAgent} from '../src/video-agent.mjs';
-import {videoRuntimePaths} from '../src/video-resource.mjs';
-import {videoPublicText} from '../src/video-chat.mjs';
-import {videoHttp} from '../src/video-http.mjs';
+import {makeVideoAgent} from '../src/video/video-agent.mjs';
+import {videoRuntimePaths} from '../src/video/video-resource.mjs';
+import {videoPublicText} from '../src/video/video-chat.mjs';
+import {videoHttp} from '../src/video/video-http.mjs';
 import http from 'node:http';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -94,7 +94,7 @@ test('registered MP4 versions are immutable copies, not aliases of a working fil
 });
 
 test('original LRC receipt survives sessions; only a user replacement can revise it',async()=>{
- const {snapshotLrcInputs,requestedLrcClip}=await import('../src/video-lyric-inputs.mjs');
+ const {snapshotLrcInputs,requestedLrcClip}=await import('../src/video/video-lyric-inputs.mjs');
  const runtime=await temp(),agent=agentFor(runtime);
  try{
   const job=await agent.create(),dir=join(runtime,'video-agent/projects',job.id,'files');

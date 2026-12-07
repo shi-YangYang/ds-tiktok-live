@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {makeCommentQueue} from '../src/comment-queue.mjs';
+import {makeCommentQueue} from '../src/live/comment-queue.mjs';
 let clock=0;
 const queue=makeCommentQueue(()=>clock);
 const comment=id=>({source:'trial',room:'local',id:String(id),user:'小海星',text:'问题'+id});

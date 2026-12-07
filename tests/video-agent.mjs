@@ -5,12 +5,12 @@ import {createHash} from 'node:crypto';
 import {mkdtemp,mkdir,writeFile,readFile,symlink,rm,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {videoRelative,videoPath,videoRead,videoWrite,videoUpload} from '../src/video-files.mjs';
-import {makeVideoSkills} from '../src/video-skills.mjs';
-import {makeVideoResource,videoRuntimePaths,NODE_RELEASES,videoEnvironment} from '../src/video-resource.mjs';
-import {makeVideoBridge} from '../src/video-bridge.mjs';
-import {makeVideoAgent} from '../src/video-agent.mjs';
-import {videoHttp} from '../src/video-http.mjs';
+import {videoRelative,videoPath,videoRead,videoWrite,videoUpload} from '../src/video/video-files.mjs';
+import {makeVideoSkills} from '../src/video/video-skills.mjs';
+import {makeVideoResource,videoRuntimePaths,NODE_RELEASES,videoEnvironment} from '../src/video/video-resource.mjs';
+import {makeVideoBridge} from '../src/video/video-bridge.mjs';
+import {makeVideoAgent} from '../src/video/video-agent.mjs';
+import {videoHttp} from '../src/video/video-http.mjs';
 const temp=()=>mkdtemp(join(tmpdir(),'ds-live-video-test-'));
 const sha='1'.repeat(40),skill='---\nname: fixture-motion\ndescription: Make local HTML animation using ds-live tools.\n---\nUse window.renderFrame(t). Never execute downloaded code on the host.';
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><ellipse cx="38" cy="30" rx="28" ry="21" fill="#86e5d0"/><circle cx="50" cy="24" r="4" fill="#122c40"/></svg>';
@@ -150,7 +150,7 @@ test('video project large files are not capped and failed upload leaves no parti
 });
 
 test('video render has no duration or resolution quota but rejects invalid geometry',async()=>{
-  const {renderVideo}=await import('../src/video-render.mjs'),root=await temp();
+  const {renderVideo}=await import('../src/video/video-render.mjs'),root=await temp();
   try{await videoWrite(root,'scene.html','<!doctype html><p>fixture</p>');
     for(const args of [{duration:61,width:720,height:1280},{duration:2,width:1440,height:2160},{duration:.5,width:32,height:32}])await assert.rejects(renderVideo(root,{html:'scene.html',...args},{},{browserPath:''}),/安装 Chrome/);
     for(const args of [{duration:Infinity,width:720,height:1280},{duration:2,width:1,height:1280},{duration:2,width:0,height:1280}])await assert.rejects(renderVideo(root,{html:'scene.html',...args},{},{browserPath:''}),/有限正数/);

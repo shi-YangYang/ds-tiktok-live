@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {runInNewContext} from 'node:vm';
-import {observeRoomStream} from '../src/room-stream-observer.mjs';
+import {observeRoomStream} from '../src/live/room-stream-observer.mjs';
 
 const room='https://live.douyin.com/123456789';
 const stream='wss://webcast3-ws-web-lq.douyin.com/webcast/im/push/v2/?opaque=not-read';

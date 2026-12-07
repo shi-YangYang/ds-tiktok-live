@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,readFile,writeFile,rm,realpath,symlink,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {runExtensionTool} from '../src/general-extensions.mjs';
+import {runExtensionTool} from '../src/agent/general-extensions.mjs';
 
 const mcp=String.raw`import {readFileSync,appendFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';

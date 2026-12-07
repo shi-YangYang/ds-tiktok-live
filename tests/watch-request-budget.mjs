@@ -1,6 +1,6 @@
 // Local fixture only: exercise the real CLI/fallback/page transport plumbing, not Douyin's limit.
 import assert from 'node:assert/strict';import {mkdtemp,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {DatabaseSync} from 'node:sqlite';
-import {makeWorkCommentWatch} from '../src/work-comment-watch.mjs';import {makeOfficialCli} from '../src/official-cli.mjs';import {makeCreatorWeb} from '../src/creator-web.mjs';
+import {makeWorkCommentWatch} from '../src/douyin/work-comment-watch.mjs';import {makeOfficialCli} from '../src/douyin/official-cli.mjs';import {makeCreatorWeb} from '../src/douyin/creator-web.mjs';
 const uid='810000001',ids=['710000001','710000002','710000003'],start=1700000000000,dir=await mkdtemp(join(tmpdir(),'ds-read-budget-'));
 let clock=start;const attempts=[],pages=[];const note=kind=>attempts.push({kind,at:clock});
 function page(){let url='about:blank',closed=false;const locator={count:async()=>0,filter:()=>locator,evaluateAll:async()=>false};return {url:()=>url,isClosed:()=>closed,close:async()=>{closed=true;},goto:async u=>{url=u;},locator:()=>locator,evaluate:async(_fn,{path})=>{let b;
