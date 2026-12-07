@@ -21,7 +21,7 @@ During breaks the boss occasionally checks in: a warning, hurried pretend work, 
 ## Settings navigation
 
 - **直播设置** expands to Rooms, Autonomous Topics and Local Rehearsal. Stage size and capture details are on the Rooms page.
-- **抖音管理** expands to Automation Settings and AI Video. CLI authorization remains separate from room login. AI Video uses the DSH SDK to create local animated videos.
+- **抖音管理** expands to Automation Settings, Knowledge Base and AI Video. CLI authorization remains separate from room login. AI Video uses the DSH SDK to create local animated videos.
 - **智能体** is a standalone DSH workspace for chatting and operating ds-live without a video project.
 - **设置** contains Reply Model and Resource Center. Download, repair and device controls appear beside each resource name.
 
@@ -41,6 +41,8 @@ Video uploads, own-work details, comments and replies try the official CLI first
 The component is downloaded on demand from the official CDN, not redistributed in the installer. Credentials are stored unencrypted in the system user's private application data under `official-cli/auth`; do not share this folder. The vendor CLI may update itself and collect device information; see the [official guide](https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/douyin-open-cli-installation-guide.md). Only allowlisted operations can run. If a component change fails verification, Resource Center offers installing the latest version with its official checksum.
 
 Under Douyin Management → Automation Settings, use Add Work to add individual work IDs, then turn on automatic comment replies; or choose Monitor All for all works you own. Add or remove works while stopped; starting saves the selected scope. No live stream is needed. New top-level comments are queued in batches of up to three works, with at most three work pages read concurrently. Automatic work/comment reads share a minimum two-second start interval, without a local cumulative request cap. Platform rate limits, account changes, or verification still pause the watch. After a complete scan, the global model generates public replies one work at a time; each reply has a randomized five-to-ten-second cooldown; generation and network time may increase the actual interval. Complete login or verification manually and resume the watch. Keep ds-live running and the Mac or Windows PC awake; restarting resumes the saved watch, while switching it off excludes comments from that period.
+
+Edit the automatic-reply system prompt under Douyin Management → Knowledge Base. Saved changes apply when the next comment reply starts generating and survive restart. Every comment sends only the system prompt and that comment's text: no work title, earlier comments or previous replies. Live replies keep their own persona and room context; Agent chat keeps its own instructions and session history. Sharing a model configuration does not share context.
 
 ## Agent Chat
 

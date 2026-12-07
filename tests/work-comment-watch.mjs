@@ -32,7 +32,7 @@ const cli=makeOfficialCli({runtime,resource,creator,runner:async(_f,args)=>{
  if(args[1]==='reply')assert(args.includes('--dry-run')&&!args.includes('--yes'));
  return {ok:false,exitCode:1,error:{code:'INVALID_ARGUMENT',message:'unknown command "comment" for "douyin-open-cli"'}};
 }});
-const options={runtime,now,interval:0,cli,configured:()=>true,generate:async({text})=>{inputs.push(text);if(duringGenerate)await duringGenerate();return '谢谢留言';}};
+const options={runtime,now,interval:0,cli,configured:()=>true,generate:async(input)=>{assert.deepEqual(Object.keys(input),['text']);const {text}=input;inputs.push(text);if(duringGenerate)await duringGenerate();return '谢谢留言';}};
 let watch=makeWorkCommentWatch(options),peer;
 const tick=async()=>{time+=65000;await watch.tick();};
 const until=async done=>{for(let i=0;i<30&&!done();i++)await tick();assert(done(),'阶段应在限定轮数内完成');};

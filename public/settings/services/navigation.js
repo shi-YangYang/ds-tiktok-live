@@ -7,6 +7,7 @@ export const settingsNavigation = [
   ]},
   {key:'douyin',label:'抖音管理',children:[
     {key:'official',label:'自动化设置'},
+    {key:'knowledge',label:'知识库'},
     {key:'video',label:'ai视频'}
   ]},
   {key:'settings',label:'设置',children:[

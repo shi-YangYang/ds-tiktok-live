@@ -147,7 +147,7 @@ export function makeWorkCommentWatch({runtime,cli,generate,configured,now=Date.n
   let text;
   try{
    if(await alreadyReplied()){finish('skipped');return;}
-   text=await generate({title:w.title,text:w.body},signal);guard();if(text===null){finish('skipped');return;}
+   text=await generate({text:w.body},signal);guard();if(text===null){finish('skipped');return;}
    if(typeof text!=='string'||!text.trim()||[...text].length>120)throw Error('模型未生成可发表的短回复。');
    if(await alreadyReplied()){finish('skipped');return;}
   }catch(e){guard();if(['CREATOR_COMMENT_NOT_FOUND','CREATOR_NOT_OWN_WORK','CREATOR_REPLY_PAGE_UNAVAILABLE','WATCH_INCOMPLETE'].includes(e.code)){finish('skipped');return;}throw e;}

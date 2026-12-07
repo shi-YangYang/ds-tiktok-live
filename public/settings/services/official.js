@@ -6,6 +6,7 @@ export async function officialRequest(route,data){
   const response=await fetch('/api/official-cli/'+route,data===undefined?{headers:officialHeaders,cache:'no-store'}:{method:'POST',headers:{...officialHeaders,'Content-Type':'application/json'},body:JSON.stringify(data)});
   const result=await response.json();if(!response.ok)throw Error(result.error||'操作未完成。');return result;
 }
+export const automationKnowledge={read:()=>officialRequest('knowledge'),save:systemPrompt=>officialRequest('knowledge',{systemPrompt})};
 export function uploadOfficial(file,kind,{onProgress,onSuccess,onError}){
   const xhr=new XMLHttpRequest();xhr.open('POST','/api/official-cli/files');
   for(const[k,v]of Object.entries({...officialHeaders,'Content-Type':'application/octet-stream','X-File-Name':encodeURIComponent(file.name),'X-File-Kind':kind}))xhr.setRequestHeader(k,v);

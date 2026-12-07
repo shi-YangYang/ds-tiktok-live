@@ -1,5 +1,6 @@
 import http from 'node:http';
 import {makeWorkCommentWatch} from './src/work-comment-watch.mjs';
+import {makeAutomationContext} from './src/automation-context.mjs';
 import {makeOfficialCli} from './src/official-cli.mjs';
 import {officialCliHttp} from './src/official-cli-http.mjs';
 import {makeVideoAgent,makeStudioAgent} from './src/video-agent.mjs';
@@ -144,8 +145,9 @@ async function agentModel(){
   const config=JSON.parse(await readFile(join(runtime,'model-settings.json'),'utf8').catch(()=>'{"model":""}'));
   return {model:config.model,baseUrl:config.baseUrl,apiKey:config.apiKey,reasoningEffort:config.reasoningEffort??'default',reasoningCaps:config.reasoningCaps};
 }
-const workWatch=makeWorkCommentWatch({runtime,cli:official,configured:()=>brain.state.configured,generate:async(input,signal)=>workCommentReply(await agentModel(),input,signal)});
-const officialHttp=officialCliHttp(official,workWatch);
+const automationContext=makeAutomationContext(join(runtime,'automation-reply-settings.json'));
+const workWatch=makeWorkCommentWatch({runtime,cli:official,configured:()=>brain.state.configured,generate:async(input,signal)=>workCommentReply(await agentModel(),input,signal,automationContext.settings().systemPrompt)});
+const officialHttp=officialCliHttp(official,workWatch,automationContext);
 const agentVoice=async(text,signal)=>{
   if(room.state.phase!=='local'||stages.size||busy||active||working||queue.waiting().length||gifts.waiting().length||voice.state.phase!=='ready')throw Error('请先关闭舞台、断开直播监控，并等待温柔声线空闲后配音。');
   if(signal.aborted)throw Error('任务已取消。');return voice.speak(text);

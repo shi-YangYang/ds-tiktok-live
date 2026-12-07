@@ -1,6 +1,6 @@
 // This subtree has a separate size limit and a non-simple header, including GET/QR.
 // A third-party web page cannot read credentials or trigger local CLI actions via forms/images.
-export function officialCliHttp(cli,watch){
+export function officialCliHttp(cli,watch,knowledge){
   return async(req,res,path)=>{
     if(!path.startsWith('/api/official-cli/'))return false;
     const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));};
@@ -10,7 +10,8 @@ export function officialCliHttp(cli,watch){
     }
     try{
       if(req.method==='GET'){
-        if(suffix==='watch/status'&&watch)json(watch.status());
+        if(suffix==='knowledge'&&knowledge)json(knowledge.settings());
+        else if(suffix==='watch/status'&&watch)json(watch.status());
         else if(suffix==='status')json(await cli.status());
         else if(suffix==='catalog')json(cli.catalog);
         else if(suffix==='qr'){const image=await cli.qr();res.writeHead(200,{'Content-Type':'image/png','Content-Length':image.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(image);}
@@ -27,6 +28,7 @@ export function officialCliHttp(cli,watch){
         if(!data||typeof data!=='object'||Array.isArray(data))throw Error('输入格式无效。');
         const actions={
           ...(watch?{'watch/configure':()=>watch.configure(data)}:{}),
+          ...(knowledge?{knowledge:()=>knowledge.save(data)}:{}),
           install:()=>cli.install(),cancel:()=>cli.cancel(),
           'account/check':()=>cli.accountStatus(data.verify===true),
           'login/begin':()=>cli.login(false,data.force===true),'login/check':()=>cli.login(true),'login/cancel':()=>cli.cancelLogin().then(()=>({ok:true})),

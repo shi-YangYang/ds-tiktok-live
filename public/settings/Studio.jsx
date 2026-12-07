@@ -2,8 +2,9 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {App, ConfigProvider, Menu, theme} from 'antd';
 import zhCN from 'antd/es/locale/zh_CN';
-import {Cloud, FlaskConical, Layers, RadioTower, Sparkles, PanelsTopLeft, Settings2, Clapperboard, Link2, MessagesSquare} from 'lucide-react';
+import {Cloud, FlaskConical, Layers, RadioTower, Sparkles, PanelsTopLeft, Settings2, Clapperboard, Link2, MessagesSquare, BookOpen} from 'lucide-react';
 import {OfficialCli} from './components/OfficialCli';
+import {Knowledge} from './components/Knowledge';
 import {AiVideo} from './components/AiVideo';
 import './vendor/harness/theme/base.css';
 import './vendor/harness/theme/design-platform.css';
@@ -75,6 +76,7 @@ function Studio(){
     {key:'trial',label:'本机试播',icon:<FlaskConical/>,children:<Trial live={live} go={go}/>},
     {key:'model',label:'回复模型',icon:<Cloud/>,children:<ReplyModel live={live}/>},
     {key:'official',label:'自动化设置',icon:<PanelsTopLeft/>,children:<OfficialCli official={official} go={go} active={tab==='official'}/>},
+    {key:'knowledge',label:'知识库',icon:<BookOpen/>,children:<Knowledge/>},
     {key:'video',label:'ai视频',icon:<Clapperboard/>,children:<AiVideo video={video} go={go}/>},
     {key:'agent',label:'智能体',icon:<MessagesSquare/>,children:<AgentWorkspace agent={agent} go={go} modelLabel={modelConfig?.model} modelConfig={modelConfig}/>},
     {key:'resources',label:'资源中心',icon:<Layers/>,
