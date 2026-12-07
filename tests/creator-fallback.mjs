@@ -8,6 +8,10 @@ assert(canUseCreator('video upload',down));assert(canUseCreator('comment reply',
 assert(!canUseCreator('video publish',down));assert(!canUseCreator('avatar create',down));
 for(const r of [{ok:true,data:[]},{ok:false,error:{code:'WRITE_OUTCOME_UNKNOWN'}},{ok:false,error:{code:'API_ERROR',message:'temporary error'}},{ok:false,error:{code:'TIMEOUT'}},{ok:false,error:{code:'API_ERROR',message:'err_no=28003018'}}])assert(!canUseCreator('comment reply',r));
 assert(canUseCreator('video list',{ok:false,error:{code:'AUTH_REQUIRED'}}));
+const missingFlag={ok:false,exitCode:1,error:{code:'INVALID_ARGUMENT',message:'unknown flag: --output'}};
+assert(canUseCreator('video upload',missingFlag));assert(!canUseCreator('video publish',missingFlag));
+assert(!canUseCreator('video upload',{...missingFlag,error:{code:'INVALID_ARGUMENT',message:'server error'}}));
+assert(canUseCreator('comment reply',{ok:false,exitCode:1,error:{code:'INVALID_ARGUMENT',message:'unknown command "comment" for "douyin-open-cli"'}}));
 const own='7710000000000000001',other='7710000000000000002',video='7710000000000000003',cid='7710000000000000004',newcid='7710000000000000005';
 assert.equal(parseWebJSON('{"id":7710000000000000003,"title":"数字7710000000000000003"}').id,video);
 assert.throws(()=>creatorIdentity({status_code:0,data:{}}),/尚未登录/);
@@ -164,4 +168,21 @@ try{await web.openLogin();const r=await web.execute({command:'comment reply',wri
  reads=0;assert.equal((await settleReply({response:receipt,before,args,read:async()=>{reads++;throw Error('must not read');}})).id,newcid);assert.equal(reads,0);
  await assert.rejects(settleReply({response:{status_code:42},before,args,read:async()=>{reads++;}}),/业务码/);assert.equal(reads,0);
  console.log('PASS eventual-consistency readback succeeds without resubmission; three-read cap and immediate verification stop.');
+}
+
+{
+ const runtime=await mkdtemp(join(tmpdir(),'creator-auto-login-')),launches=[];let authenticated=false,front=0,opens=0;
+ const web=makeCreatorWeb({runtime,browserPath:()=>'/fixture',launch:async(_dir,opts)=>{
+  launches.push(opts.headless);const pages=[];return {pages:()=>pages,on(){},close:async()=>{},newPage:async()=>{
+   let url='about:blank';opens++;const p={url:()=>url,goto:async next=>{url=next;},isClosed:()=>false,close:async()=>{},bringToFront:async()=>{front++;},
+    locator:()=>({count:async()=>0,filter:()=>({evaluateAll:async()=>false})}),evaluate:async()=>({status:200,text:JSON.stringify(authenticated?{status_code:0,user:{uid:own,nickname:'本人'}}:{status_code:8})})};pages.push(p);return p;
+  }};
+ }});
+ try{
+  const result=await web.execute({command:'video list',fields:{}},{});assert.equal(result.error.code,'CREATOR_LOGIN_REQUIRED');
+  assert.deepEqual(launches,[true,false]);assert.equal(opens,2);assert.equal(front,1);
+  await assert.rejects(web.check(),/尚未登录/);assert.equal(opens,2);assert.equal(launches.length,2);
+  authenticated=true;const verified=await web.check();assert.equal(verified.account.uid,own);assert.equal(verified.phase,'verified');assert.equal(verified.browserMode,null);
+  console.log('PASS one headless-to-visible login handoff, repeated manual check reuses window, verified identity retained without replay.');
+ }finally{await web.close();await rm(runtime,{recursive:true,force:true});}
 }

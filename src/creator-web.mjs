@@ -144,7 +144,11 @@ async function pageFetch(page,path,{method='GET',body,signal}={}){
  },{path,method,body,expectedOrigin});
  signal?.throwIfAborted();
  if(raw.error)throw problem(raw.error);
- if([403,429,451].includes(raw.status))throw problem('CREATOR_VERIFY_REQUIRED');
+ if([403,429,451].includes(raw.status)){
+  if(await page.locator('#captcha_container:visible,[id^="captcha_container"]:visible,iframe[src*="captcha"]:visible').count())throw problem('CREATOR_VERIFY_REQUIRED');
+  if(method==='POST')throw problem('WRITE_OUTCOME_UNKNOWN');
+  throw fail('CREATOR_ACCESS_REFUSED','网页请求被拒绝（HTTP '+raw.status+'），未检测到可手动完成的验证。');
+ }
  if(raw.status===401)throw problem('CREATOR_LOGIN_REQUIRED');
  if(raw.status!==200)throw problem(method==='POST'?'WRITE_OUTCOME_UNKNOWN':'CREATOR_SCHEMA_CHANGED');
  try{return parseWebJSON(raw.text);}catch{throw problem(method==='POST'?'WRITE_OUTCOME_UNKNOWN':'CREATOR_SCHEMA_CHANGED');}
@@ -174,12 +178,13 @@ async function guardedReply(page,body,signal){
 }
 export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}={}){
  session??=launch?null:sharedBrowserFor(runtime);
- const profile=session?.profile??monitorProfile(runtime),owner=Symbol('creator');let context,landing,contentPage,opening,identity=null,operation=false,retained=null,visibleContext=false;
+ const profile=session?.profile??monitorProfile(runtime),owner=Symbol('creator');let context,landing,contentPage,opening,identity=null,operation=false,retained=null,visibleContext=false,assisted=false,pendingWork=null;
  const state={phase:'closed',account:null,detail:''};
  function status(){return {...state,account:state.account?{...state.account}:null,uploadOpen:!!retained&&!retained.isClosed(),browserMode:context?(visibleContext?'visible':'headless'):null};}
  async function browser(visible=false){
   if(opening)await opening;
   if(context&&visible&&!visibleContext){
+   if(context.hasOtherPages?.()||await hasDraft(contentPage))throw fail('CREATOR_DRAFT_OPEN','作品页有未发送的内容，未自动切换窗口。');
    if(retained&&!retained.isClosed())throw fail('CREATOR_DRAFT_OPEN','后台上传编辑页仍保留。切换窗口须先结束该会话；未保存的编辑内容会丢失，不会自动发布或重传。');
    if(!session){await context.close();context=null;landing=null;contentPage=null;}
   }
@@ -189,10 +194,14 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
    await mkdir(profile,{recursive:true,mode:0o700});
    const options={executablePath,viewport:{width:1280,height:860}};
    const ctx=session?await session.acquire(owner,{...options,mode:visible?'visible':'inherit',allowModeChange:visible}):await launch(profile,{...options,headless:!visible,serviceWorkers:'block'});
-   context=ctx;visibleContext=ctx.mode?ctx.mode==='visible':visible;ctx.on('close',()=>{if(context===ctx){context=null;landing=null;contentPage=null;identity=null;retained=null;Object.assign(state,{phase:'closed',account:null});}});
+   context=ctx;visibleContext=ctx.mode?ctx.mode==='visible':visible;ctx.on('close',()=>{if(context===ctx){context=null;landing=null;contentPage=null;identity=null;retained=null;assisted=false;Object.assign(state,{phase:'closed',account:null,detail:''});}});
    return ctx;
   })().finally(()=>{opening=null;});
   return opening;
+ }
+ async function hasDraft(page){
+  if(!page||page.isClosed())return false;
+  return page.locator('[contenteditable=true],textarea,input[placeholder*="评论"],input[placeholder*="回复"]').filter({visible:true}).evaluateAll(es=>es.some(e=>(e.value??e.innerText??'').replace(/[\s\u200b-\u200d\ufeff]/g,'')));
  }
  async function verificationVisible(page){return !!page&&!page.isClosed()&&await page.locator('#captcha_container:visible,[id^="captcha_container"]:visible,iframe[src*="captcha"]:visible').count()>0;}
  async function gate(page,signal){
@@ -214,36 +223,70 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
   }
   return landing;
  }
- async function openLogin(){
-  if(operation)throw fail('CREATOR_BUSY','请先结束当前操作。');
+ async function showLogin(){
   // Switching from headless restarts Chromium. Preserve only our own read-only
   // work URL, not verification payloads, cookies or a pending write.
-  const previous=!visibleContext&&await verificationVisible(contentPage)?contentPage.url():null;
+  const previous=pendingWork?webOrigin+'/video/'+pendingWork:!visibleContext&&await verificationVisible(contentPage)?contentPage.url():null;
   const restore=previous&&/^https:\/\/www\.douyin\.com\/video\/[1-9]\d{7,23}$/.test(previous)?previous:null;
   const ctx=await browser(true);
   await creatorPage(ctx);
-  if(restore){
+  if(restore&&(!contentPage||contentPage.isClosed()||contentPage.url()!==restore)){
+   if(contentPage&&!contentPage.isClosed())throw fail('CREATOR_DRAFT_OPEN','请先处理当前作品页，未覆盖页面。');
    contentPage=await ctx.newPage();
    await contentPage.goto(restore,{waitUntil:'domcontentloaded',timeout:30000});
   }
-  const verificationPage=await verificationVisible(contentPage)?contentPage:await verificationVisible(landing)?landing:null;
+  const verificationPage=await verificationVisible(contentPage)?contentPage:await verificationVisible(retained)?retained:await verificationVisible(landing)?landing:null;
   if(verificationPage){
    Object.assign(state,{phase:'verification_required',detail:problems.CREATOR_VERIFY_REQUIRED});
    await verificationPage.bringToFront();return status();
   }
-  if(state.phase!=='verified')Object.assign(state,{phase:'login',account:null,detail:'在创作者中心扫码后，点击检查网页账号。'});
+  if(state.phase!=='verified')Object.assign(state,{phase:'login',account:null,detail:'完成后点击「检查登录／验证」。'});
   await (restore?contentPage:landing).bringToFront();return status();
+ }
+ async function openLogin(){
+  if(operation)throw fail('CREATOR_BUSY','请先结束当前操作。');
+  operation=true;try{return await showLogin();}finally{operation=false;}
+ }
+ // No polling or replay: hand off only an explicit account challenge, in the current operation's lock.
+ async function handoff(error,signal){
+  const reason=[error.code,error.causeCode].find(x=>x==='CREATOR_VERIFY_REQUIRED'||x==='CREATOR_LOGIN_REQUIRED');
+  if(!reason||signal?.aborted)return;
+  Object.assign(state,{phase:reason==='CREATOR_VERIFY_REQUIRED'?'verification_required':'login_required',detail:problems[reason]});
+  if(reason==='CREATOR_LOGIN_REQUIRED')state.account=null;
+  const needVisible=!context||!visibleContext;
+  try{await showLogin();if(needVisible)assisted=true;}
+  catch(openError){state.detail=openError.code?openError.message:'未能打开验证窗口，请手动打开后检查。';}
  }
  async function check(signal){
   if(operation)throw fail('CREATOR_BUSY','请先结束当前操作。');
   operation=true;
   try{
    const ctx=await browser();
-   if(await verificationVisible(contentPage))throw problem('CREATOR_VERIFY_REQUIRED');
+   if(await verificationVisible(contentPage)){
+    const hit=/^https:\/\/www\.douyin\.com\/video\/([1-9]\d{7,23})$/.exec(contentPage.url());
+    if(hit)pendingWork=hit[1];
+    throw problem('CREATOR_VERIFY_REQUIRED');
+   }
+   if(await verificationVisible(retained))throw problem('CREATOR_VERIFY_REQUIRED');
    // Reuse the login document: polling must never open or navigate another tab.
    await creatorPage(ctx);
-   await who(landing,signal);return status();
-  }catch(e){Object.assign(state,{phase:e.code==='CREATOR_VERIFY_REQUIRED'?'verification_required':e.code==='CREATOR_LOGIN_REQUIRED'?'login_required':'error',account:e.code==='CREATOR_VERIFY_REQUIRED'?state.account:null,detail:e.code?e.message:'网页账号暂未确认。'});throw e;}
+   const user=await who(landing,signal);
+   if(pendingWork){
+    // Checking the manager alone cannot prove that the challenged work page is usable.
+    if(!contentPage||contentPage.isClosed()||contentPage.url()!==webOrigin+'/video/'+pendingWork)throw problem('CREATOR_VERIFY_REQUIRED');
+    await gate(contentPage,signal);
+    const workUser=creatorIdentity(await pageFetch(contentPage,'/aweme/v1/web/user/profile/self/?aid=6383&device_platform=webapp',{signal}));
+    checkIdentity(workUser,user);
+    await own(landing,pendingWork,signal);
+    await comments(contentPage,{'video-id':pendingWork,'page-size':'1'},signal);
+    pendingWork=null;
+   }
+   const extraPages=ctx.pages?.().filter(p=>p!==landing&&p!==contentPage&&!p.isClosed());
+   if(assisted&&landing.url()===manager&&(!retained||retained.isClosed())&&!extraPages?.length&&!ctx.hasOtherPages?.()&&!(await hasDraft(landing))&&!(await hasDraft(contentPage))){
+    await close();assisted=false;Object.assign(state,{phase:'verified',account:user,detail:''});
+   }
+   return status();
+  }catch(e){Object.assign(state,{phase:e.code==='CREATOR_VERIFY_REQUIRED'?'verification_required':e.code==='CREATOR_LOGIN_REQUIRED'?'login_required':'error',account:e.code==='CREATOR_VERIFY_REQUIRED'?state.account:null,detail:e.code?e.message:'网页账号暂未确认。'});await handoff(e,signal);throw e;}
   finally{operation=false;}
  }
  async function list(page,{count='20',cursor='0'}={},signal){
@@ -375,11 +418,11 @@ export function makeCreatorWeb({runtime,session,launch,browserPath=findBrowser}=
     return {ok:true,data,account:user};
    }finally{signal?.removeEventListener('abort',abort);}
   }catch(e){
-   if(e.code==='CREATOR_LOGIN_REQUIRED'||e.causeCode==='CREATOR_LOGIN_REQUIRED')Object.assign(state,{phase:'login_required',account:null,detail:e.message});
-   if(e.code==='CREATOR_VERIFY_REQUIRED'||e.causeCode==='CREATOR_VERIFY_REQUIRED')Object.assign(state,{phase:'verification_required',detail:e.message});
+   if(page&&page===contentPage&&id(plan.fields?.['video-id'])&&[e.code,e.causeCode].some(c=>c==='CREATOR_VERIFY_REQUIRED'||c==='CREATOR_LOGIN_REQUIRED'))pendingWork=plan.fields['video-id'];
+   await handoff(e,signal);
    return {ok:false,error:{code:e.code||'CREATOR_FAILED',message:e.code?e.message:'网页操作未完成，请检查登录和编辑页；不会自动重试。',...(e.causeCode?{causeCode:e.causeCode}:{})}};
   }finally{operation=false;if(page&&page!==retained&&page!==landing&&page!==contentPage)await page.close().catch(()=>{});}
  }
- async function close(){await opening?.catch(()=>{});await context?.close();context=null;landing=null;contentPage=null;}
+ async function close(){await opening?.catch(()=>{});await context?.close();context=null;landing=null;contentPage=null;retained=null;identity=null;assisted=false;pendingWork=null;Object.assign(state,{phase:'closed',account:null,detail:''});}
  return {status,openLogin,check,execute,close};
 }

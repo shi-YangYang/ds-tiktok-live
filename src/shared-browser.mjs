@@ -24,6 +24,7 @@ export function makeSharedBrowser({runtime,profile=monitorProfile(runtime),launc
   const api={
    mode,profile,
    pages:()=>[...pages].filter(p=>!p.isClosed()),
+   hasOtherPages:()=>leases.size===1&&raw.pages().some(p=>!pages.has(p)&&p.url()!=='about:blank'),
    newPage(){
     pending++;
     return sequence(async()=>{

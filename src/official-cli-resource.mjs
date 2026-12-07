@@ -1,11 +1,12 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {createReadStream,createWriteStream} from 'node:fs';
-import {mkdir,readFile,writeFile,rm,rename,chmod,stat} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,rm,rename,chmod,link} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
-import {spawn} from 'node:child_process';
+import {promisify} from 'node:util';
+import {spawn,execFile} from 'node:child_process';
 import {pipeline} from 'node:stream/promises';
 import {Transform,Readable} from 'node:stream';
-import {OFFICIAL_CLI_VERSION as version,OFFICIAL_CLI_BASE,OFFICIAL_CLI_RELEASES} from './official-cli-release.mjs';
+import {OFFICIAL_CLI_BASE,archives,latestRelease,validVersion} from './official-cli-release.mjs';
 
 export async function digest(file){const h=createHash('sha256');for await(const b of createReadStream(file))h.update(b);return h.digest('hex');}
 export const binaryName=platform=>platform==='win32'?'douyin-open-cli.exe':'douyin-open-cli';
@@ -24,11 +25,14 @@ export async function prepareOfficialHome(root){
   }
 }
 export async function downloadOfficial({directory,platform=process.platform,arch=process.arch,signal,onProgress=()=>{},fetchImpl=fetch}){
-  const release=OFFICIAL_CLI_RELEASES[`${platform}-${arch}`];if(!release)throw Error('此平台暂未提供已核验的官方组件。');
+  const suffix=archives[`${platform}-${arch}`];if(!suffix)throw Error('此平台暂未提供已核验的官方组件。');
+  signal=signal?AbortSignal.any([signal,AbortSignal.timeout(150000)]):AbortSignal.timeout(150000);
+  const release=await latestRelease(suffix,fetchImpl,signal),{version}=release;
   await mkdir(directory,{recursive:true,mode:0o700});
-  const temp=join(directory,'.download-'+randomUUID()),archive=temp+'.archive',out=temp+'.bin';
+  const temp=join(directory,'.download-'+randomUUID()),archive=temp+'.archive',out=temp+(platform==='win32'?'.exe':'.bin'),receipt=temp+'.json',backup=temp+'.prev';
+  let preserveBackup=false;
   try{
-    const response=await fetchImpl(`${OFFICIAL_CLI_BASE}/douyin-open-cli-${version}-${release.archive}`,{signal,redirect:'error'});
+    const response=await fetchImpl(`${OFFICIAL_CLI_BASE}/${release.name}`,{signal,redirect:'error'});
     if(!response.ok||!response.body)throw Error('官方组件下载失败（HTTP '+response.status+'）。');
     const total=Number(response.headers.get('content-length'))||0;let received=0;
     const meter=new Transform({transform(chunk,enc,done){received+=chunk.length;if(received>80*1024*1024)return done(Error('官方安装包超过大小限制。'));onProgress({received,total});done(null,chunk);}});
@@ -43,32 +47,40 @@ export async function downloadOfficial({directory,platform=process.platform,arch
     await Promise.all([ended,pipeline(child.stdout,bound,createWriteStream(out,{flags:'wx',mode:0o700}),{signal})]);
     if(bytes<1024)throw Error('官方组件内容不完整。');
     const sha256=await digest(out),file=join(directory,binaryName(platform));
-    await chmod(out,0o700);await rename(out,file);
-    await writeFile(join(directory,'receipt.json'),JSON.stringify({version,sha256,platform,arch,archiveSha256:release.sha256}),{mode:0o600});
+    await chmod(out,0o700);
+    const probe=await promisify(execFile)(out,['--version'],{timeout:8000,maxBuffer:4096,windowsHide:true,signal,env:officialEnvironment(join(directory,'..'))});
+    if(probe.stdout.trim()!=='douyin-open-cli version '+version)throw Error('官方组件版本与发行清单不符，未安装。');
+    await writeFile(receipt,JSON.stringify({version,sha256,platform,arch,archiveSha256:release.sha256}),{flag:'wx',mode:0o600});
+    let previous=true;try{await link(file,backup);}catch(e){if(e.code!=='ENOENT')throw e;previous=false;}
+    signal.throwIfAborted();await rename(out,file);
+    try{await rename(receipt,join(directory,'receipt.json'));}catch(e){
+      if(previous){try{await rename(backup,file);}catch{preserveBackup=true;throw Error('无法恢复被占用的旧组件，已保留备份：'+backup);}}
+      else await rm(file);throw e;
+    }
     return {version,file,sha256};
-  }finally{await rm(archive,{force:true});await rm(out,{force:true});}
+  }finally{await Promise.all([archive,out,receipt,...(preserveBackup?[]:[backup])].map(p=>rm(p,{force:true})));}
 }
 
 export function makeOfficialResource(root,{platform=process.platform,arch=process.arch,download=downloadOfficial}={}){
   const directory=join(root,'bin'),file=join(directory,binaryName(platform));
-  let controller,task;
-  const state={phase:'missing',version:'',received:0,total:0,error:'',supported:!!OFFICIAL_CLI_RELEASES[`${platform}-${arch}`]};
+  let controller,task,installError='';
+  const state={phase:'missing',version:'',received:0,total:0,error:'',supported:!!archives[`${platform}-${arch}`]};
   async function inspect(){
     if(controller)return {...state};
     try{
       const receipt=JSON.parse(await readFile(join(directory,'receipt.json'),'utf8'));
-      if(receipt.version!==version||receipt.platform!==platform||receipt.arch!==arch||await digest(file)!==receipt.sha256)throw Error('组件已变化，请重新安装已核验版本。');
-      Object.assign(state,{phase:'ready',version,error:''});
-    }catch(e){Object.assign(state,{phase:e.code==='ENOENT'?'missing':'error',error:e.code==='ENOENT'?'':e.message});}
+      if(!validVersion(receipt.version)||receipt.platform!==platform||receipt.arch!==arch||await digest(file)!==receipt.sha256)throw Error('组件已变化，请重新安装已核验版本。');
+      Object.assign(state,{phase:'ready',version:receipt.version,error:installError});
+    }catch(e){Object.assign(state,{phase:e.code==='ENOENT'?'missing':'error',version:'',error:installError||(e.code==='ENOENT'?'':e.message)});}
     return {...state};
   }
   async function executable(){if((await inspect()).phase!=='ready')throw Error('请先在资源中心安装或修复抖音官方组件。');return resolve(file);}
   function install(){
     if(controller)return {...state};
-    controller=new AbortController();Object.assign(state,{phase:'downloading',error:'',received:0,total:0});
+    installError='';controller=new AbortController();Object.assign(state,{phase:'downloading',error:'',received:0,total:0});
     task=download({directory,platform,arch,signal:controller.signal,onProgress:p=>Object.assign(state,p)})
-      .then(()=>Object.assign(state,{phase:'ready',version,error:''}))
-      .catch(e=>Object.assign(state,{phase:controller.signal.aborted?'cancelled':'error',error:controller.signal.aborted?'下载已取消。':e.message}))
+      .then(result=>Object.assign(state,{phase:'ready',version:result.version,error:''}))
+      .catch(e=>Object.assign(state,{phase:controller.signal.aborted?'cancelled':'error',error:installError=controller.signal.aborted?'下载已取消。':e.message}))
       .finally(()=>{controller=null;});
     return {...state};
   }

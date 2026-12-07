@@ -52,6 +52,11 @@ export function canUseCreator(command,result){
   if(!creatorCommands.has(command)||result?.ok!==false)return false;
   const e=result.error||{};
   if(e.code==='WRITE_OUTCOME_UNKNOWN'||/timeout|超时/i.test(e.code||''))return false;
+  // 1.0.12 rejects removed commands in its local parser, before any platform request.
+  if(e.code==='INVALID_ARGUMENT'&&result.exitCode===1){
+    if(e.message==='unknown command "comment" for "douyin-open-cli"'&&command.startsWith('comment '))return true;
+    if(['video get','video upload'].includes(command)&&e.message==='unknown flag: --output')return true;
+  }
   return ['AUTH_REQUIRED','TOKEN_EXPIRED','MISSING_SCOPE','COMMAND_NOT_FOUND'].includes(e.code)||
     e.code==='API_ERROR'&&/(?:err_no|error_code)[=:\s]+(?:28001056|28001012|28001014)\b/.test(e.message||'');
 }
@@ -206,8 +211,13 @@ export function makeOfficialCli({runtime,resource:injectedResource,runner=runOff
     if(!plan.write)return execute(plan,turn);
     const local=await accountStatus();
     cancelled(turn);
-    const creatorState=creator.status?.(),creatorAccount=creatorCommands.has(plan.command)&&creatorState?.phase==='verified'?creatorState.account:null;
-    if((!local.account.openId||!['local','expired'].includes(local.account.phase))&&!creatorAccount)throw Error('请先登录官方账号或检查备用网页账号，再确认写入。');
+    let creatorState=creator.status?.();
+    const cliIdentity=!!local.account.openId&&['local','expired'].includes(local.account.phase);
+    if(creatorCommands.has(plan.command)&&!cliIdentity&&creatorState?.phase!=='verified'){
+      await creatorControl('check');cancelled(turn);creatorState=creator.status();
+    }
+    const creatorAccount=creatorCommands.has(plan.command)&&creatorState?.phase==='verified'?creatorState.account:null;
+    if(!cliIdentity&&!creatorAccount)throw Error('请先登录官方账号或检查备用网页账号，再确认写入。');
     if(creatorCommands.has(plan.command)){
       plan.preview['执行顺序']='先官方 CLI；明确拒绝后使用创作者网页。超时或结果不明不自动转交。';
       plan.preview['备用网页账号']=creatorAccount?creatorAccount.nickname+'（'+creatorAccount.uid+'）':'未核验；若 CLI 失败将要求先登录网页';

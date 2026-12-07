@@ -18,6 +18,7 @@ class Page extends EventEmitter{
 }
 class Context extends EventEmitter{
  tabs=[];closed=false;pause=null;
+ pages(){return this.tabs.filter(p=>!p.isClosed());}
  async newPage(){if(this.pause)await this.pause;const p=new Page();this.tabs.push(p);return p;}
  async close(){if(this.closed)return;this.closed=true;await Promise.all(this.tabs.map(p=>p.close()));this.emit('close');}
 }

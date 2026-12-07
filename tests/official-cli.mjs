@@ -94,7 +94,7 @@ try{
   const shutdownCli=makeOfficialCli({runtime:join(temp,'shutdown'),resource,runner:(_f,_a,opts)=>{const pending=runOfficial(process.execPath,[fake,'hang'],opts);started();return pending.finally(()=>{settled=true;});}});
   const running=shutdownCli.prepare({command:'video list'});const rejected=assert.rejects(running,/取消/);await began;await shutdownCli.close();assert.equal(settled,true);await rejected;
   let progress;
-  await assert.rejects(downloadOfficial({directory:join(temp,'bad-download'),platform:'darwin',arch:'arm64',fetchImpl:async()=>new Response(Buffer.from('corrupt'),{headers:{'Content-Length':'7'}}),onProgress:p=>{progress=p;}}),/校验失败/);
+  await assert.rejects(downloadOfficial({directory:join(temp,'bad-download'),platform:'darwin',arch:'arm64',fetchImpl:async url=>url.includes('/cli/version/')?Response.json({err_no:0,data:{latest_version:'1.0.12'}}):url.includes('/SHA256SUMS-')?new Response('0'.repeat(64)+'  douyin-open-cli-1.0.12-darwin-arm64.tar.gz'):new Response(Buffer.from('corrupt'),{headers:{'Content-Length':'7'}}),onProgress:p=>{progress=p;}}),/校验失败/);
   assert.equal(progress.received,7);assert.equal(await stat(join(temp,'bad-download','douyin-open-cli')).catch(()=>null),null);
   const cancelledResource=makeOfficialResource(join(temp,'cancel'),{download:({signal})=>new Promise((yes,no)=>signal.addEventListener('abort',()=>no(Error('cancel'))))});cancelledResource.install();cancelledResource.cancel();await cancelledResource.close();assert.equal(cancelledResource.state.phase,'cancelled');
   console.log('PASS HTTP origin/header boundary, malformed input, bounded process timeout, corrupt download rejection and cancellation.');

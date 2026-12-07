@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {App,Alert,Button,Checkbox,Collapse,Input,Modal,Progress,Select,Space,Switch,Table,Tag,Typography,Upload} from 'antd';
 import {Download,ExternalLink,LogOut,QrCode,RefreshCw,Upload as UploadIcon,X} from 'lucide-react';
 import {Panel,Field,SettingsForm} from './shared';
+import {OfficialSchema} from './OfficialSchema';
 import {ResourceSection} from './ResourceSection';
 import {officialHeaders,officialRequest,uploadOfficial,officialLink,openOfficialLink} from '../services/official';
 
@@ -16,7 +17,7 @@ export function OfficialCliResource({official}){
   return <ResourceSection id="official-resource-title" title="抖音cli"
     status={<Tag className="resource-status" color={ready?'success':downloading?'processing':'default'}>{ready?'已安装 '+r.version:downloading?'下载中':'未安装'}</Tag>}
     actions={<>
-      <Button icon={<Download/>} disabled={!!official.busy||r?.supported===false||downloading} onClick={()=>ignore(official.run('install'))}>{ready?'重新安装':'下载组件'}</Button>
+      <Button icon={<Download/>} disabled={!!official.busy||r?.supported===false||downloading} onClick={()=>ignore(official.run('install'))}>{ready?'安装最新版':'下载最新版'}</Button>
       {downloading&&<Button onClick={()=>ignore(officialRequest('cancel',{}).then(official.refresh))}>取消下载</Button>}
     </>}>
     {downloading&&<div className="resource-progress"><Progress percent={r.total?Math.min(99,Math.round(r.received/r.total*100)):undefined} status="active" showInfo={!!r.total}/><span>{mb(r.received)}{r.total?' / '+mb(r.total):' · 正在接收'}</span></div>}
@@ -51,7 +52,6 @@ function Account({official}){
         {a?.openId&&<Button icon={<LogOut/>} disabled={!!official.busy} onClick={()=>modal.confirm({title:'退出 CLI 账号？',content:'不影响直播间的浏览器登录。',okText:'退出 CLI 账号',cancelText:'取消',onOk:()=>official.run('logout')})}>退出 CLI 账号</Button>}
       </Space>
     </div>
-    {a?.needsAuthorization&&a?.openId&&<Alert type="warning" showIcon title="部分权限需要重新授权" description={a.missingScopes?.join('、')||'请扫码补充官方权限。'}/>}
     {login&&<div className="official-login">
       {qr&&<img src={qr} alt="抖音官方登录二维码" width="190" height="190"/>}
       <div><h3>用抖音扫一扫</h3><p>请阅读 <Button type="link" onClick={()=>openOfficialLink(TERMS)}>CLI 使用说明</Button> 后扫码授权。</p><p>{remaining>0?`${remaining} 秒后过期`:'二维码已过期'}</p>
@@ -74,7 +74,7 @@ function FileField({field,value,onChange,onUploading}){
   </Upload>;
 }
 function CreatorAccount({official}){
-  const {modal}=App.useApp();
+  const {modal,message}=App.useApp();
   const s=official.state?.creator, account=s?.account;
   function openManual(){
     if(s?.uploadOpen&&s?.browserMode==='headless'){
@@ -86,12 +86,13 @@ function CreatorAccount({official}){
   }
   const labels={closed:'未连接',login:'等待扫码',login_required:'未登录',verified:'账号已核验',verification_required:'需要安全验证',error:'待检查'};
   return <section className="official-account">
-    <div className="official-account-row"><div><strong>抖音网页会话</strong><Tag color={s?.phase==='verified'?'success':'default'}>{labels[s?.phase]||'未连接'}</Tag>{account&&<span>{account.nickname} · {account.uid}</span>}</div>
-      <Space wrap>{s?.browserMode&&<Tag>{s.browserMode==='headless'?'后台运行':'可见窗口'}</Tag>}<Button onClick={openManual} disabled={!!official.busy}>打开登录／验证窗口</Button>
-      <Button onClick={()=>ignore(official.run('creator/check'))} disabled={!!official.busy}>检查网页账号</Button>
+    <div className="official-account-row"><strong>抖音网页会话</strong>
+      <Space wrap><Button onClick={openManual} disabled={!!official.busy}>打开登录／验证窗口</Button>
+      <Button onClick={()=>ignore(official.run('creator/check').then(r=>{if(r?.phase==='verified')message.success('网页登录与验证已完成。');}))} loading={official.busy==='creator/check'} disabled={!!official.busy}>检查登录／验证</Button>
       <Button onClick={()=>ignore(official.run('creator/close'))} disabled={!!official.busy||s?.phase==='closed'}>结束网页会话</Button></Space>
     </div>
-    <p className="resource-hint">上传、作品和评论操作默认在后台执行，不自动弹窗。需要扫码或安全验证时，请手动打开窗口；关闭可见会话后，下次恢复后台运行。与直播间共用网页登录，CLI 授权仍独立。</p>
+    <div className="official-web-identity"><Tag color={s?.phase==='verified'?'success':'default'}>{labels[s?.phase]||'未连接'}</Tag>{account?.nickname}</div>
+    <p className="resource-hint">上传、作品和评论默认在后台执行。需要扫码或安全验证时会自动打开窗口；完成后点击「检查登录／验证」。</p>
     {s?.uploadOpen&&<Alert type="info" title="上传编辑页已保留，尚未发布。结束会话会关闭未保存的编辑页。"/>}
     {s?.detail&&<p role="status">{s.detail}</p>}
   </section>;
@@ -126,7 +127,19 @@ export function OfficialCli({official,go,active}){
     try{const r=await official.run('prepare',rawMode?{command:id,raw}:{command:id,fields});if(r?.confirmation)setConfirmation(r.confirmation);else if(r)setResult(r);}catch{}
   }
   async function confirm(){const c=confirmation;setConfirmation(null);try{const r=await official.run('confirm',{id:c.id});if(r)setResult(r);}catch{}}
-  return <Panel title="抖音cli" action={<Tag>官方 CLI {official.catalog?.version||'1.0.8'}</Tag>}>
+  const alternative=f=>(['comment create','comment reply'].includes(id)&&['text','text-file'].includes(f.name))||(id==='video publish'&&['file','video-id'].includes(f.name));
+  const shown=(selected?.fields||[]).filter(f=>!(selected.raw&&f.name==='extra'));
+  const main=f=>f.required||alternative(f)||['count','page-size','title','audio-format'].includes(f.name)||(selected.write&&f.default!==undefined);
+  const common=shown.filter(main),optional=shown.filter(f=>!main(f));
+  const renderField=f=><Field key={f.name} id={'official-param-'+f.name} label={<>{(f.required||alternative(f))&&<span className="official-required" aria-label={alternative(f)?'二选一必填':'必填'}>* </span>}{f.label}{alternative(f)?'（二选一）':''}</>}>
+            {f.type==='file'?<FileField key={id+f.name} field={f} value={fields[f.name]} onChange={v=>change(f.name,v)} onUploading={setUploading}/>:
+            f.name==='agreed'?<Checkbox id={'official-param-'+f.name} checked={fields[f.name]===true} onChange={e=>change(f.name,e.target.checked)}>已阅读并同意创建分身时返回的法律协议</Checkbox>:
+            f.type==='boolean'?<Switch id={'official-param-'+f.name} aria-label={f.label} checked={fields[f.name]===true} onChange={v=>change(f.name,v)}/>:
+            f.options?<Select id={'official-param-'+f.name} aria-label={f.label} value={fields[f.name]} allowClear={!f.required} options={f.options.map(value=>({value,label:({comment:'作品评论',format:'AI 聊天',im_doppe_single_chat:'抖音私聊'})[value]||value}))} onChange={v=>change(f.name,v)}/>:
+            f.multiline||f.type==='json'?<Input.TextArea id={'official-param-'+f.name} aria-label={f.label} value={fields[f.name]||''} onChange={e=>change(f.name,e.target.value)} rows={f.type==='json'?3:2} maxLength={65536}/>:
+            <Input id={'official-param-'+f.name} aria-label={f.label} value={fields[f.name]??''} inputMode={f.type==='integer'?'numeric':'text'} onChange={e=>change(f.name,e.target.value)} maxLength={65536}/>}
+          </Field>;
+  return <Panel title="抖音cli" action={<Tag>{ready?'官方 CLI '+official.state.resource.version:official.state?'CLI 未就绪':'检查组件中'}</Tag>}>
     {!ready&&<Alert type="info" showIcon title="先安装抖音cli组件" action={<Button size="small" onClick={()=>go('resources')}>资源中心</Button>}/>}
     <Account official={official}/>
     <CreatorAccount official={official}/>
@@ -136,24 +149,14 @@ export function OfficialCli({official,go,active}){
       <Field label="操作" id="official-command"><Select id="official-command" value={id} options={commands.filter(c=>c.group===group).map(c=>({value:c.id,label:c.label}))} onChange={setId}/></Field>
     </SettingsForm>
     {selected&&<>
-      {['video upload','video list','video get','comment list','comment reply-list','comment reply'].includes(id)&&
-        <Alert type="info" title={id==='video upload'?'先 CLI 上传，失败后网页上传；不会发布作品':'先官方 CLI，明确失败后使用网页备用通道'}
-          description={id==='comment reply'?'只支持回复本人作品中已查到的一级评论，请从评论结果复制作品 ID 与评论 ID。':'网页通道只查询当前网页账号的作品；查询成功但列表为空时，不切换通道。'}/>}
       {group==='AI 分身'&&<p className="resource-hint">管理抖音端的分身，不会修改直播舞台的大肥鱼人设或温柔声线。</p>}
       {id==='history live'&&<p className="resource-hint">这是直播观看历史，不是实时弹幕。</p>}
       <SettingsForm className="official-form" disabled={!ready||!!official.busy} requiredMark={false}>
         {selected.raw&&<Field label="参数方式"><Checkbox checked={rawMode} onChange={e=>{setRawMode(e.target.checked);setConfirmation(null);}}>使用完整 JSON 参数</Checkbox></Field>}
         {rawMode?<Field label="请求 JSON" id="official-raw"><Input.TextArea id="official-raw" aria-label="请求 JSON" value={raw} onChange={e=>{setRaw(e.target.value);setConfirmation(null);}} rows={8}/></Field>:
-          selected.fields.map(f=><Field key={f.name} id={'official-param-'+f.name} label={f.label+(f.required?' *':'')}>
-            {f.type==='file'?<FileField key={id+f.name} field={f} value={fields[f.name]} onChange={v=>change(f.name,v)} onUploading={setUploading}/>:
-            f.name==='agreed'?<Checkbox id={'official-param-'+f.name} checked={fields[f.name]===true} onChange={e=>change(f.name,e.target.checked)}>已阅读并同意创建分身时返回的法律协议</Checkbox>:
-            f.type==='boolean'?<Switch id={'official-param-'+f.name} aria-label={f.label} checked={fields[f.name]===true} onChange={v=>change(f.name,v)}/>:
-            f.options?<Select id={'official-param-'+f.name} aria-label={f.label} value={fields[f.name]} allowClear={!f.required} options={f.options.map(value=>({value,label:({comment:'作品评论',format:'AI 聊天',im_doppe_single_chat:'抖音私聊'})[value]||value}))} onChange={v=>change(f.name,v)}/>:
-            f.multiline||f.type==='json'?<Input.TextArea id={'official-param-'+f.name} aria-label={f.label} value={fields[f.name]||''} onChange={e=>change(f.name,e.target.value)} rows={f.type==='json'?3:2} maxLength={65536}/>:
-            <Input id={'official-param-'+f.name} aria-label={f.label} value={fields[f.name]??''} inputMode={f.type==='integer'?'numeric':'text'} onChange={e=>change(f.name,e.target.value)} maxLength={65536}/>}
-          </Field>)}
+          <>{common.map(renderField)}{optional.length>0&&<details key={id} className="official-optional"><summary>更多可选参数</summary>{optional.map(renderField)}</details>}</>}
       </SettingsForm>
-      {rawMode&&<Collapse ghost size="small" items={[{key:'schema',label:'官方公开请求字段',children:<pre className="official-json">{selected.schema||'请按官方命令文档填写完整请求对象。'}</pre>}]}/>}
+      {rawMode&&<Collapse ghost size="small" items={[{key:'schema',label:'官方公开请求字段',children:<OfficialSchema text={selected.schema}/>}]}/>}
       <SettingsForm component="div"><Field label="执行操作"><div className="actions"><Button type="primary" disabled={!ready||!!official.busy||uploading||!!official.state?.login} loading={['prepare','confirm'].includes(official.busy)} onClick={execute}>{selected.write?'预览并确认':'查询'}</Button>
         {official.busy&&<Button icon={<X/>} onClick={()=>ignore(officialRequest('cancel',{}).then(official.refresh))}>取消操作</Button>}
         <span className="resource-hint">{selected.write?'不会自动重试写入':'查询不会发表内容'}</span>
