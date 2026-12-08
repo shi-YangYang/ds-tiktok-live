@@ -1,0 +1,13 @@
+Desk whale girl — dsh-whale-girl-pet contributors (yanzwzz); see LICENSE.txt.
+Source: https://github.com/yanzwzz/dsh-whale-girl-pet/tree/53e9ab8e2c779f4c0feb902cfa940c098c83d228
+
+The stage uses two transparent poses from the local anime-v3-1080-cleanrim-v2
+adaptation (scripts/enhance_work_whale.py). The seated pose is frame 95 of
+工作被打扰 (look.webm); the mouth reference is frame 115 of 点击回应 - 开心跃动
+(laugh.webm). At 24 fps these contain the previous 3.97 s and 4.82 s poses.
+
+To regenerate from the processed clips, run in their directory (FFmpeg 7.1):
+ffmpeg -c:v libvpx-vp9 -i look.webm -vf 'select=eq(n\,95)' -frames:v 1 -pix_fmt rgba -compression_level 9 seat.png
+ffmpeg -c:v libvpx-vp9 -i laugh.webm -vf 'select=eq(n\,115)' -frames:v 1 -pix_fmt rgba -compression_level 9 joy.png
+The explicit libvpx decoder preserves WebM alpha; the live stage reads the PNGs
+directly and runs its existing animated rig.

@@ -1,0 +1,10 @@
+node_modules/
+public/settings/bundle/
+.runtime/
+__pycache__/
+.DS_Store
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/service/
+src-tauri/resources/service-macos/
+dist/

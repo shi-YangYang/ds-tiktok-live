@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ds-live",
+  "version": "1.0.0",
+  "identifier": "studio.whalewave.live",
+  "build": { "frontendDist": "frontend" },
+  "app": {
+    "windows": [],
+    "security": { "capabilities": [], "csp": "default-src 'none'; style-src 'self'; form-action 'none'; base-uri 'none'" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"]
+  }
+}

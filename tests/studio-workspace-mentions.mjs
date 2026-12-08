@@ -1,0 +1,21 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,rm,symlink,rename} from 'node:fs/promises';import {join} from 'node:path';import {tmpdir} from 'node:os';
+import {makeStudioAgent} from '../src/video/video-agent.mjs';
+test('pin survives restart; @ uses only the retained work directory; deleting chat preserves external files',async t=>{
+ const temp=await mkdtemp(join(tmpdir(),'ds-ws-')),runtime=join(temp,'runtime'),path=join(temp,'chosen'),privateText='never in results';
+ await mkdir(join(path,'src','ui'),{recursive:true});await writeFile(join(path,'src','ui','tide.ts'),'example = 42');await writeFile(join(path,'src','password.key'),privateText);await writeFile(join(path,'.env'),privateText);await writeFile(join(path,'cover.png'),Buffer.from([0,255,16]));
+ if(process.platform!=='win32')await symlink(join(path,'.env'),join(path,'link.txt'));
+ const make=()=>makeStudioAgent({runtime,resource:{inspect:async()=>({})},model:()=>assert.fail('reference/pin invoked model'),controls:{}});let desk=make();
+ t.after(async()=>{await desk.close();await rm(temp,{recursive:true,force:true});});const work=await desk.create('试播工程',{workspacePath:path}),other=await desk.create('不同工作区');
+ await desk.setPinned(work.id,true);await assert.rejects(desk.setPinned(work.id,1));await desk.close();desk=make();
+ assert.equal((await desk.status(work.id)).projects.find(x=>x.id===work.id).pinned,true);
+ const search=await desk.searchReferences({query:'tide',exclude:work.id});assert.deepEqual(search.items.map(r=>r.key),['src/ui/tide.ts']);
+ assert.equal((await desk.searchReferences({query:'tide',exclude:other.id})).items.length,0);
+ const prev=(kind,key)=>desk.previewReference({sessionId:work.id,kind,key});assert.equal((await prev('workspace-file','src/ui/tide.ts')).text,'example = 42');
+ assert.equal((await prev('workspace-file','cover.png')).pathOnly,true);assert.equal((await prev('workspace-file','cover.png')).text,'cover.png');
+ assert.equal((await prev('workspace-directory','src')).text,'src/ui/');assert.equal((await prev('workspace-directory','src/ui')).text,'src/ui/tide.ts');
+ for(const key of ['.env','src/password.key','link.txt','../chosen/.env'])await assert.rejects(prev('workspace-file',key));
+ await desk.setPinned(work.id,false);assert.equal((await desk.status(work.id)).job.pinned,false);
+ await rename(path,path+'-old');await mkdir(path);await writeFile(join(path,'replacement.ts'),'not granted');await assert.rejects(prev('workspace-file','replacement.ts'),/更换|移动/);
+ await desk.removeProject(work.id);await assert.rejects(desk.status(work.id));assert.equal(await readFile(join(path+'-old','src','ui','tide.ts'),'utf8'),'example = 42');
+});

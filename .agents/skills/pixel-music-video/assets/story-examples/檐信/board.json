@@ -1,0 +1,193 @@
+{
+  "width": 960,
+  "height": 540,
+  "artGrid": {
+    "width": 480,
+    "height": 270
+  },
+  "metadata": {
+    "title": "檐信"
+  },
+  "duration": 8.5,
+  "castStyle": "pocket",
+  "cast": {
+    "he": {
+      "look": "ink",
+      "outfit": "robe",
+      "hairStyle": "bun",
+      "accent": "#b86955"
+    },
+    "she": {
+      "look": "plum",
+      "outfit": "robe",
+      "hairStyle": "ponytail",
+      "accent": "#8d646c"
+    }
+  },
+  "opening": {
+    "start": 0,
+    "end": 2,
+    "beats": [
+      {
+        "phase": "compact",
+        "start": 0,
+        "end": 2,
+        "visual": "檐下近看，青衫人用手托住信封边缘；折边上的红印与片名同框。待镜头退开，石径那头才看见等他的人。",
+        "camera": "从持信的手和袖口往后退，始终看得见送信人，檐下另一人随后入画。",
+        "anchor": "信封上的红印章和递信人的袖口连成同一抹红。"
+      }
+    ]
+  },
+  "shots": [
+    {
+      "id": "seal",
+      "start": 0,
+      "end": 2,
+      "lyricIds": [],
+      "visual": "檐下近看，青衫人用手托住信封边缘；折边上的红印与片名同框。待镜头退开，石径那头才看见等他的人。",
+      "stage": {
+        "set": "pavilion",
+        "palette": "snow",
+        "title": {
+          "kind": "letter",
+          "x": 0.427,
+          "y": 0.536,
+          "width": 74
+        },
+        "camera": {
+          "from": [
+            0.4,
+            0.54,
+            1.6
+          ],
+          "to": [
+            0.51,
+            0.5,
+            1.12
+          ]
+        }
+      },
+      "actors": [
+        {
+          "id": "he",
+          "x": 0.32,
+          "y": 0.82,
+          "height": 0.67,
+          "pose": "hold",
+          "facing": "right",
+          "mood": "shy"
+        },
+        {
+          "id": "she",
+          "x": 0.79,
+          "y": 0.815,
+          "height": 0.41,
+          "pose": "idle",
+          "facing": "left",
+          "mood": "calm"
+        }
+      ]
+    },
+    {
+      "id": "crossing",
+      "start": 2,
+      "end": 4.75,
+      "lyricIds": [
+        "l1"
+      ],
+      "visual": "雪亭不动，执信的青衫人从左边向亭子中间迈步；檐下的人回身看他。",
+      "stage": {
+        "set": "pavilion",
+        "palette": "snow",
+        "props": [
+          {
+            "kind": "letter",
+            "actor": "he",
+            "size": 37
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "he",
+          "x": 0.225,
+          "y": 0.815,
+          "height": 0.53,
+          "pose": "walk",
+          "facing": "right",
+          "mood": "calm",
+          "toX": 0.46
+        },
+        {
+          "id": "she",
+          "x": 0.67,
+          "y": 0.815,
+          "height": 0.545,
+          "pose": "idle",
+          "facing": "left",
+          "mood": "shy"
+        }
+      ]
+    },
+    {
+      "id": "open",
+      "start": 4.75,
+      "end": 8.5,
+      "lyricIds": [
+        "l2"
+      ],
+      "visual": "转到同一檐下的近景，信已到另一双手里；她端住红印，送信人停住脚，两个人第一次互相望见。",
+      "stage": {
+        "set": "pavilion",
+        "palette": "dusk",
+        "camera": {
+          "from": [
+            0.5,
+            0.5,
+            1
+          ],
+          "to": [
+            0.51,
+            0.54,
+            1.13
+          ]
+        },
+        "props": [
+          {
+            "kind": "letter",
+            "actor": "she",
+            "size": 42
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "he",
+          "x": 0.405,
+          "y": 0.815,
+          "height": 0.59,
+          "pose": "idle",
+          "facing": "right",
+          "mood": "shy"
+        },
+        {
+          "id": "she",
+          "x": 0.608,
+          "y": 0.815,
+          "height": 0.6,
+          "pose": "hold",
+          "facing": "left",
+          "mood": "joy"
+        }
+      ],
+      "transitionIn": {
+        "type": "match-dissolve",
+        "duration": 0.54,
+        "match": "上镜执信之手与本镜接信之手都靠在红柱的内侧。"
+      },
+      "contacts": [
+        5.35
+      ]
+    }
+  ]
+}

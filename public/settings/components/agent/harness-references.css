@@ -1,0 +1,10 @@
+.hc-ref-editor,.hc-ref-anchor{min-width:0;width:100%}
+.hc-ref-results{width:min(330px,calc(100vw - 62px));color:#202b38}
+.hc-ref-head{display:flex;align-items:center;gap:6px;padding:2px 4px 6px;font-size:12px;color:#616977}
+.hc-ref-list{overflow:auto;max-height:min(260px,34vh);overscroll-behavior:contain}
+.hc-ref-list>button{display:flex;align-items:center;gap:10px;text-align:start;background:transparent;color:inherit;width:100%;border:0;padding:6px 8px;cursor:pointer;border-radius:6px}
+.hc-ref-list>button:hover,.hc-ref-list>button[aria-selected=true]{background:#edf3ff}
+.hc-ref-list>button span{display:flex;flex-direction:column;min-width:0}
+.hc-ref-list strong,.hc-ref-list small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-ref-list strong{font-size:13px;font-weight:500}.hc-ref-list small{font-size:11px;color:#697485}
+.hc-ref-list svg{flex:none}.hc-ref-preview{max-height:45vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:inherit;background:#f6f7fa;padding:10px}

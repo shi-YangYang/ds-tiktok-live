@@ -1,0 +1,7 @@
+Source: @deepseek-ai/dsh-client-ui-theme@0.2.3-alpha.3/src/styles/
+Upstream: https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/client/ui-theme
+Only global root/body selectors are scoped to .harness-app and its active-page body (for React portals); original input SHA256:
+base.css  803926ce39f5ea48b652021d06b6ca65c4acc7be2c5c4e19bd904ab1dabf0b67
+design-platform.css  df38e571f894c0afb7dac78f02c17fe9ab2b591e5027bcd872e81d4a243a7d06
+License: ../LICENSE
+gradient-shadow-text.css  b6e1e8387edbfa60ec03bb29aad7c01245c0adbd22229d5a6f2916caa7e7b427

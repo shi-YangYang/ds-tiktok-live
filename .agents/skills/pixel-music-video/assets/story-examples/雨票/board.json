@@ -1,0 +1,265 @@
+{
+  "width": 960,
+  "height": 540,
+  "artGrid": {
+    "width": 480,
+    "height": 270
+  },
+  "metadata": {
+    "title": "雨票"
+  },
+  "duration": 12,
+  "castStyle": "pocket",
+  "cast": {
+    "a": {
+      "look": "ink",
+      "outfit": "uniform",
+      "hairStyle": "crop",
+      "accent": "#438386"
+    },
+    "b": {
+      "look": "plum",
+      "outfit": "coat",
+      "hairStyle": "ponytail",
+      "accent": "#bd6650"
+    }
+  },
+  "opening": {
+    "start": 0,
+    "end": 2.25,
+    "beats": [
+      {
+        "phase": "compact",
+        "start": 0,
+        "end": 2.25,
+        "visual": "雨夜的车票仍压在车站一侧。票边的压痕先清楚，后方的灯渐渐入画。",
+        "camera": "沿着票面轻轻推近，另一侧站台的雨伞仍在视野里。",
+        "anchor": "同一张双线边纸票连接站台与下一镜的记忆。"
+      }
+    ]
+  },
+  "shots": [
+    {
+      "id": "written-ticket",
+      "start": 0,
+      "end": 2.25,
+      "lyricIds": [],
+      "visual": "站牌灯光下，票面能读到两个字，穿青领校服的人正向站台走来。",
+      "stage": {
+        "set": "platform",
+        "palette": "night",
+        "title": {
+          "kind": "ticket",
+          "x": 0.39,
+          "y": 0.44,
+          "width": 150
+        },
+        "camera": {
+          "from": [
+            0.5,
+            0.5,
+            1
+          ],
+          "to": [
+            0.47,
+            0.5,
+            1.08
+          ]
+        }
+      },
+      "actors": [
+        {
+          "id": "a",
+          "x": 0.76,
+          "y": 0.815,
+          "height": 0.43,
+          "pose": "walk",
+          "facing": "left",
+          "mood": "calm",
+          "toX": 0.72
+        }
+      ]
+    },
+    {
+      "id": "two-places",
+      "start": 2.25,
+      "end": 5,
+      "lyricIds": [
+        "l1"
+      ],
+      "visual": "左半是教室里看着旧票的少年；右半是另一个人在路灯下面等雨，隔着切开的画面彼此相望。",
+      "stage": {
+        "panels": [
+          {
+            "set": "classroom",
+            "palette": "memory",
+            "ids": [
+              "a"
+            ],
+            "props": [
+              {
+                "kind": "ticket",
+                "actor": "a",
+                "size": 32
+              }
+            ]
+          },
+          {
+            "set": "platform",
+            "palette": "night",
+            "ids": [
+              "b"
+            ],
+            "props": [
+              {
+                "kind": "umbrella",
+                "actor": "b",
+                "size": 149
+              }
+            ]
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "a",
+          "x": 0.5,
+          "y": 0.815,
+          "height": 0.62,
+          "pose": "hold",
+          "facing": "right",
+          "mood": "shy"
+        },
+        {
+          "id": "b",
+          "x": 0.55,
+          "y": 0.815,
+          "height": 0.5,
+          "pose": "share",
+          "facing": "left",
+          "mood": "calm"
+        }
+      ]
+    },
+    {
+      "id": "the-umbrella",
+      "start": 5,
+      "end": 8.5,
+      "lyricIds": [
+        "l2"
+      ],
+      "visual": "回到同一站台，青领男孩从左边走近；红发带女孩带伞朝左挪半步，伞把两人合在一起。",
+      "stage": {
+        "set": "platform",
+        "palette": "night",
+        "camera": {
+          "from": [
+            0.5,
+            0.5,
+            1
+          ],
+          "to": [
+            0.515,
+            0.52,
+            1.07
+          ]
+        },
+        "props": [
+          {
+            "kind": "umbrella",
+            "actor": "b",
+            "size": 158
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "a",
+          "x": 0.36,
+          "y": 0.815,
+          "height": 0.46,
+          "pose": "walk",
+          "facing": "right",
+          "mood": "shy",
+          "toX": 0.54
+        },
+        {
+          "id": "b",
+          "x": 0.74,
+          "y": 0.815,
+          "height": 0.46,
+          "pose": "share",
+          "facing": "left",
+          "mood": "joy",
+          "toX": 0.692
+        }
+      ]
+    },
+    {
+      "id": "two-seats",
+      "start": 8.5,
+      "end": 12,
+      "lyricIds": [
+        "l3"
+      ],
+      "visual": "车从左边开到站牌前停下，两人并肩，一个抬手向司机示意；伞仍举着，彼此间没有切开。",
+      "stage": {
+        "set": "platform",
+        "palette": "night",
+        "props": [
+          {
+            "kind": "bus",
+            "x": 0.002,
+            "y": 0.81,
+            "size": 398,
+            "toX": 0.285,
+            "layer": "back"
+          },
+          {
+            "kind": "umbrella",
+            "actor": "b",
+            "size": 158
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "a",
+          "x": 0.54,
+          "y": 0.815,
+          "height": 0.465,
+          "pose": "wave",
+          "facing": "left",
+          "mood": "joy"
+        },
+        {
+          "id": "b",
+          "x": 0.692,
+          "y": 0.815,
+          "height": 0.465,
+          "pose": "share",
+          "facing": "left",
+          "mood": "joy"
+        }
+      ],
+      "contacts": [
+        10.8
+      ]
+    }
+  ],
+  "singers": {
+    "a": {
+      "label": "他",
+      "color": "#a9e2dc"
+    },
+    "b": {
+      "label": "她",
+      "color": "#ffcebd"
+    }
+  },
+  "cueSingers": {
+    "l1": "a",
+    "l2": "b",
+    "l3": "a"
+  }
+}

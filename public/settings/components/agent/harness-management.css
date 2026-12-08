@@ -1,0 +1,13 @@
+.harness-management{font-size:14px;color:#20232a;overflow-wrap:anywhere}
+.harness-management h4{font-size:15px;font-weight:600;margin:12px 0}
+.harness-management section{padding:12px 0;border-bottom:1px solid #e5e8ec}
+.harness-management p{color:#616874;font-size:13px;margin:6px 0 10px}
+.harness-management p svg{vertical-align:middle}
+.hm-line,.hm-actions{display:flex;align-items:center;gap:8px}
+.hm-line{justify-content:space-between}
+.hm-actions{flex-wrap:wrap;margin-top:10px}
+.harness-management details summary{cursor:pointer}
+.harness-management pre,.hm-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;background:#f5f7fa;padding:10px;font-size:12px}
+.hm-form{display:flex;flex-direction:column;gap:6px}
+.hm-form label:not(:first-child){margin-top:8px}
+.hm-form .ant-input-number{width:100%}
