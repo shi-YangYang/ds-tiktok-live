@@ -68,6 +68,12 @@ jobs:
       - name: Install lockfile-pinned Chromium for local fixtures
         run: node node_modules/playwright-core/cli.js install chromium
       - name: Run offline regression tests
+        # Windows user TEMP lives under protected AppData. Fixture workspaces
+        # must use the runner scratch directory, not bypass workspace guards.
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: npm run test:ci
       - name: Prepare pinned Rust toolchain
         run: |

@@ -9,14 +9,15 @@ import {makeOfficialCli} from '../src/douyin/official-cli.mjs';
 import {makeCreatorWeb} from '../src/douyin/creator-web.mjs';
 const dir=await mkdtemp(join(tmpdir(),'ds-batch-')),ids=Array.from({length:7},(_,i)=>String(123000001+i)),uid='818181818',author='898989898',since=1710000000000;
 let t=since,fail429=false,models=0,reads=0,inRead=0,maxRead=0;const batches=[],sent=[],windows=[],workTabs=[];
-const mgr='https://creator.douyin.com',origin='https://www.douyin.com',delay=ms=>new Promise(r=>setTimeout(r,ms));
+const mgr='https://creator.douyin.com',origin='https://www.douyin.com';
+let readBarrier;
 function page(){
  let url='about:blank',closed=false;const locator={count:async()=>0,filter:()=>locator,evaluateAll:async()=>false};
  const p={url:()=>url,isClosed:()=>closed,close:async()=>{closed=true;},goto:async u=>{url=u;if(u.startsWith(origin+'/video/'))workTabs.push(p);},locator:()=>locator,
  evaluate:async(fn,{path})=>{let data;
  if(path.includes('user/info'))data={status_code:0,user:{uid}};
  else if(path.includes('item/list'))data={status_code:0,items:ids.map(id=>({aweme_id:id,desc:'作品 '+id})),has_more:0};
- else if(path.includes('comment/list')){inRead++;maxRead=Math.max(maxRead,inRead);reads++;try{await delay(4);if(fail429)return {status:429,text:''};
+ else if(path.includes('comment/list')){inRead++;maxRead=Math.max(maxRead,inRead);reads++;try{await readBarrier();if(fail429)return {status:429,text:''};
  const q=new URL(path,origin).searchParams,id=q.get('aweme_id'),next=q.get('cursor')==='2';
  data={status_code:0,comments:[{cid:id+(next?'2':'1'),text:'本地'+id,user:{uid:author},create_time:since/1000+1,reply_comment_total:0}],has_more:next?0:1,cursor:next?'0':'2'};
  }finally{inRead--;}}
@@ -34,7 +35,18 @@ const cli=makeOfficialCli({runtime:dir,creator,resource:{state:{phase:'ready'},e
  if(args[0]==='auth')return {ok:true,data:{logged_in:false}};
  return {ok:false,error:{code:'MISSING_SCOPE'}};
 }});
-const ops={...cli,watchReadWindow:(rows,opts)=>{batches.push(rows.map(v=>v.id));return cli.watchReadWindow(rows,opts);},releaseWatchWindow:async()=>{windows.push(workTabs.filter(p=>!p.isClosed()).length);await cli.releaseWatchWindow();}};
+const ops={...cli,watchReadWindow:async(rows,opts)=>{
+ batches.push(rows.map(v=>v.id));
+ // Hold fixture responses until every read in this batch has actually started.
+ // A 4ms sleep cannot establish overlap on a busy/Windows event loop.
+ let arrived=0,timer;const ready=Promise.withResolvers();
+ readBarrier=()=>{
+  timer??=setTimeout(()=>ready.reject(Error('Read batch did not start concurrently')),5000);
+  if(++arrived===rows.length){clearTimeout(timer);ready.resolve();}
+  return ready.promise;
+ };
+ try{return await cli.watchReadWindow(rows,opts);}finally{clearTimeout(timer);}
+},releaseWatchWindow:async()=>{windows.push(workTabs.filter(p=>!p.isClosed()).length);await cli.releaseWatchWindow();}};
 let draws=0;const samples=[0,0.5,1-Number.EPSILON];
 const options={runtime:dir,cli:ops,now:()=>t,interval:0,wait:async(ms,signal)=>{await new Promise(r=>setImmediate(r));signal.throwIfAborted();t+=ms;},random:()=>samples[(draws++)%3],configured:()=>true,generate:async()=>{models++;return '模拟回复';}};
 let watch=makeWorkCommentWatch(options);const tick=async(ms=Math.max(1,watch.status().next-t))=>{t+=ms;await watch.tick();};
